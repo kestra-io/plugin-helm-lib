@@ -2,6 +2,7 @@ package io.kestra.plugin.helm.shared;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -64,22 +65,35 @@ class ManifestServiceTest {
         ---
         apiVersion: v1
         kind: List
+        metadata:
+          name: bundle
         items:
-          - apiVersion: v1
-            kind: Service
-            metadata:
-              name: inside-a-list
           - apiVersion: v1
             kind: ConfigMap
             metadata:
-              name: also-inside
+              name: settings
+              namespace: other
+          - apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRole
+            metadata:
+              name: viewer
+          - apiVersion: v1
+            kind: List
+            items:
+              - apiVersion: v1
+                kind: Secret
+                metadata:
+                  name: token
         """;
 
     private static final List<KubernetesObject> OBJECTS = List.of(
         new KubernetesObject("apps/v1", "Deployment", "web", "api"),
         new KubernetesObject("rbac.authorization.k8s.io/v1", "ClusterRole", null, "reader"),
         new KubernetesObject("apiextensions.k8s.io/v1", "CustomResourceDefinition", null, "widgets.example.com"),
-        new KubernetesObject("v1", "Service", "other", "api")
+        new KubernetesObject("v1", "Service", "other", "api"),
+        new KubernetesObject("v1", "ConfigMap", "other", "settings"),
+        new KubernetesObject("rbac.authorization.k8s.io/v1", "ClusterRole", null, "viewer"),
+        new KubernetesObject("v1", "Secret", "web", "token")
     );
 
     @Test
@@ -88,6 +102,42 @@ class ManifestServiceTest {
 
         assertThat(objects, is(OBJECTS));
         assertThat(objects.get(1).address(), is("25.rbac.authorization.k8s.io:11.ClusterRole:1.-:6.reader"));
+    }
+
+    @Test
+    void parseGivesTheReleaseNamespaceToAnyBlankOrNonTextNamespace() {
+        var manifest = """
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: a
+              namespace: ""
+            ---
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: b
+              namespace:
+            ---
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: c
+              namespace: "  "
+            ---
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: d
+              namespace: 5
+            """;
+
+        var objects = ManifestService.parse(manifest, "web", ManifestService.WELL_KNOWN_CLUSTER_SCOPED);
+
+        assertThat(objects.stream().map(KubernetesObject::address).toList(), is(List.of(
+            "4.core:9.ConfigMap:3.web:1.a", "4.core:9.ConfigMap:3.web:1.b",
+            "4.core:9.ConfigMap:3.web:1.c", "4.core:9.ConfigMap:3.web:1.d"
+        )));
     }
 
     @Test
@@ -121,6 +171,55 @@ class ManifestServiceTest {
     }
 
     @Test
+    void parseGivesNoNamespaceToAClusterScopedKindWhateverItDeclares() {
+        var manifest = """
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRole
+            metadata:
+              name: reader
+              namespace: "-"
+            ---
+            apiVersion: v1
+            kind: Namespace
+            metadata:
+              name: web
+              namespace: a/b
+            """;
+
+        var objects = ManifestService.parse(manifest, "web", ManifestService.WELL_KNOWN_CLUSTER_SCOPED);
+
+        assertThat(objects, is(List.of(
+            new KubernetesObject("rbac.authorization.k8s.io/v1", "ClusterRole", null, "reader"),
+            new KubernetesObject("v1", "Namespace", null, "web")
+        )));
+    }
+
+    @Test
+    void aListWithoutAnItemsArrayGivesNothing() {
+        var manifest = """
+            apiVersion: v1
+            kind: List
+            items:
+              first:
+                apiVersion: v1
+                kind: ConfigMap
+                metadata:
+                  name: not-an-array
+            """;
+
+        assertThat(ManifestService.parse(manifest, "web", Set.of()), is(empty()));
+    }
+
+    @Test
+    void theResultsCannotBeChangedByTheCaller() {
+        var documents = ManifestService.documents(MANIFEST, "web", Set.of());
+
+        assertThrows(UnsupportedOperationException.class, () -> documents.add(documents.getFirst()));
+        assertThrows(UnsupportedOperationException.class, () -> documents.getFirst().annotations().put("a", "b"));
+        assertThrows(UnsupportedOperationException.class, () -> ManifestService.clusterScoped("nodes no v1 false Node").add(new GroupKind("a", "B")));
+    }
+
+    @Test
     void parseRefusesNoClusterScopedSet() {
         assertThrows(IllegalArgumentException.class, () -> ManifestService.parse(MANIFEST, "web", null));
     }
@@ -131,7 +230,24 @@ class ManifestServiceTest {
 
         assertThat(documents.stream().map(ManifestService.Document::object).toList(), is(OBJECTS));
         assertThat(documents.getFirst().annotations(), is(Map.of("helm.sh/hook", "post-install", "team", "web", "replicas", "3")));
-        assertThat(documents.stream().skip(1).map(ManifestService.Document::annotations).toList(), is(List.of(Map.of(), Map.of(), Map.of())));
+        assertThat(documents.stream().skip(1).map(ManifestService.Document::annotations).toList(), is(Collections.nCopies(6, Map.<String, String>of())));
+    }
+
+    @Test
+    void anAnnotationThatIsNotTextKeepsItsTextForm() {
+        var manifest = """
+            apiVersion: v1
+            kind: Service
+            metadata:
+              name: api
+              annotations:
+                limits: {cpu: 2}
+                ports: [80, 443]
+                empty: ""
+            """;
+
+        assertThat(ManifestService.documents(manifest, "web", Set.of()).getFirst().annotations(),
+            is(Map.of("limits", "{\"cpu\":2}", "ports", "[80,443]", "empty", "")));
     }
 
     @Test
@@ -185,7 +301,7 @@ class ManifestServiceTest {
 
     @Test
     void wellKnownMatchesApiResources() throws IOException {
-        // Kinds k3s lists without the `create` verb (never stored by a chart), from `kubectl api-resources --namespaced=false -o wide`.
+        // Kinds a chart never stores: the five review kinds (create-only requests) and the two with no `create` verb in `-o wide`.
         var neverCreated = Set.of("ComponentStatus", "ETCDSnapshotFile", "SelfSubjectReview", "TokenReview",
             "SelfSubjectAccessReview", "SelfSubjectRulesReview", "SubjectAccessReview");
 

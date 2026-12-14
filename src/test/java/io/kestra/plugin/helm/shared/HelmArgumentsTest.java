@@ -65,8 +65,16 @@ class HelmArgumentsTest {
     }
 
     @Test
-    void chartRefusesANullChart() {
+    void chartRefusesANullChartAndANullReference() {
         assertThrows(IllegalArgumentException.class, () -> HelmArguments.chart(null));
+        assertThrows(IllegalArgumentException.class, () -> HelmArguments.chart(new ChartSource.ResolvedChart(null, null, null, null)));
+    }
+
+    @Test
+    void theVariablesCannotBeChangedByTheCaller() {
+        var values = HelmArguments.values(List.of("base.yaml"));
+
+        assertThrows(UnsupportedOperationException.class, () -> values.env().put("KESTRA_HELM_VALUES_1", "other.yaml"));
     }
 
     @Test

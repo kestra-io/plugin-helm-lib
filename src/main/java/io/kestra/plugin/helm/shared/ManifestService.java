@@ -1,6 +1,7 @@
 package io.kestra.plugin.helm.shared;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,7 +51,8 @@ public final class ManifestService {
 
     /**
      * The objects of {@link #parse}, in the same order, with their annotations. A document that is empty, has no kind or
-     * name, or that {@link KubernetesObject} refuses is skipped; a {@code List}'s items are not expanded.
+     * name, or that {@link KubernetesObject} refuses is skipped; a {@code List} gives its items, nested ones included,
+     * as Helm installs them.
      *
      * @throws IllegalStateException when the manifest is not YAML
      */
@@ -65,12 +67,12 @@ public final class ManifestService {
         var documents = new ArrayList<Document>();
         try (var nodes = JacksonMapper.ofYaml().readerFor(JsonNode.class).readValues(manifest)) {
             while (nodes.hasNextValue()) {
-                toDocument((JsonNode) nodes.nextValue(), releaseNamespace, clusterScoped).ifPresent(documents::add);
+                collect((JsonNode) nodes.nextValue(), releaseNamespace, clusterScoped, documents);
             }
         } catch (Exception e) {
             throw new IllegalStateException("Unable to parse the rendered Helm manifest: %s".formatted(e.getMessage()), e);
         }
-        return documents;
+        return List.copyOf(documents);
     }
 
     /**
@@ -87,30 +89,49 @@ public final class ManifestService {
                 kinds.add(new GroupKind(slash < 0 ? "core" : apiVersion.substring(0, slash), columns[columns.length - 1]));
             }
         }
-        return kinds;
+        return Set.copyOf(kinds);
+    }
+
+    private static void collect(JsonNode node, String releaseNamespace, Set<GroupKind> clusterScoped, List<Document> documents) {
+        if ("List".equals(node.path("kind").asText(null))) {
+            var items = node.path("items");
+            if (items.isArray()) {
+                items.forEach(item -> collect(item, releaseNamespace, clusterScoped, documents));
+            }
+            return;
+        }
+        toDocument(node, releaseNamespace, clusterScoped).ifPresent(documents::add);
     }
 
     private static Optional<Document> toDocument(JsonNode node, String releaseNamespace, Set<GroupKind> clusterScoped) {
         var metadata = node.path("metadata");
         var apiVersion = node.path("apiVersion").asText(null);
         var kind = node.path("kind").asText(null);
-        var namespace = metadata.path("namespace").asText(releaseNamespace);
+        var name = metadata.path("name").asText(null);
         try {
-            var probe = new KubernetesObject(apiVersion, kind, namespace, metadata.path("name").asText(null));
-            var object = clusterScoped.contains(GroupKind.of(probe)) ? new KubernetesObject(apiVersion, kind, null, probe.name()) : probe;
+            var withoutNamespace = new KubernetesObject(apiVersion, kind, null, name);
+            var object = clusterScoped.contains(GroupKind.of(withoutNamespace))
+                ? withoutNamespace
+                : new KubernetesObject(apiVersion, kind, namespace(metadata, releaseNamespace), name);
             return Optional.of(new Document(object, annotations(metadata.path("annotations"))));
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
     }
 
+    private static String namespace(JsonNode metadata, String releaseNamespace) {
+        var declared = metadata.path("namespace");
+        return declared.isTextual() && !declared.asText().isBlank() ? declared.asText() : releaseNamespace;
+    }
+
     private static Map<String, String> annotations(JsonNode annotations) {
         var map = new LinkedHashMap<String, String>();
         annotations.fields().forEachRemaining(entry -> {
-            if (!entry.getValue().isNull()) {
-                map.put(entry.getKey(), entry.getValue().asText());
+            var value = entry.getValue();
+            if (!value.isNull()) {
+                map.put(entry.getKey(), value.isValueNode() ? value.asText() : value.toString());
             }
         });
-        return map;
+        return Collections.unmodifiableMap(map);
     }
 }

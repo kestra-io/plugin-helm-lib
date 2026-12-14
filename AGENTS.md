@@ -34,8 +34,14 @@ Source under `io.kestra.plugin.helm.shared`:
 
 ### Key Plugin Classes
 
-All under `io.kestra.plugin.helm.shared`: `KubernetesObject`, `GroupKind`, `ManifestService`, `ChartSource`,
-`HelmArguments`, `KubeConfigService`.
+All under `io.kestra.plugin.helm.shared`:
+
+- `KubernetesObject`: one object's apiVersion, kind, namespace and name; its type and its asset address.
+- `GroupKind`: a kind with its API group, to tell cluster-scoped kinds apart.
+- `ManifestService`: the objects of a rendered manifest and the cluster-scoped kinds.
+- `ChartSource`: the `chart` property model and its resolution to a chart reference.
+- `HelmArguments`: the chart and values arguments of a Helm command line, with their values as environment variables.
+- `KubeConfigService`: the kubeconfig a Helm command reads, from a raw kubeconfig or a `connection`.
 
 ### Project Structure
 
@@ -47,9 +53,9 @@ src/test/resources/api-resources-cluster-scoped.txt   `kubectl api-resources --n
 
 ### Important Commands
 
-- `./gradlew build` runs the tests and `javadoc`.
+- `./gradlew build javadoc` runs the tests and the javadoc check (`build` alone does not run `javadoc`).
 
-### Local rules
+## Local rules
 
 - Only code both plugins use belongs here. Release models, task bases, asset id building and default images stay in
   each plugin.

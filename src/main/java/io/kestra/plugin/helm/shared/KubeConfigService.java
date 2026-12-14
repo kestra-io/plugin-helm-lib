@@ -28,6 +28,10 @@ public final class KubeConfigService {
     }
 
     public record ClusterAccess(String kubeconfig, Config connectionConfig, String cluster) {
+        @Override
+        public String toString() {
+            return "ClusterAccess[cluster=%s, kubeconfig=%s, connection=%s]".formatted(cluster, kubeconfig != null, connectionConfig != null);
+        }
     }
 
     /**

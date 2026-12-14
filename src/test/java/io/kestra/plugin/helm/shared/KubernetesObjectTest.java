@@ -57,8 +57,8 @@ class KubernetesObjectTest {
         var crd = new KubernetesObject("apiextensions.k8s.io/v1", "CustomResourceDefinition", null, "crontabs.stable.example.com");
 
         assertThat(namespace.address()).isEqualTo("4.core:9.Namespace:1.-:3.web");
-        assertThat(namespace.displayName()).isEqualTo("Namespace web");
-        assertThat(crd.displayName()).isEqualTo("CustomResourceDefinition crontabs.stable.example.com");
+        assertThat(KubernetesObject.parse(namespace.address()).displayName()).isEqualTo("Namespace web");
+        assertThat(KubernetesObject.parse(crd.address()).displayName()).isEqualTo("CustomResourceDefinition crontabs.stable.example.com");
         assertThat(crd.address()).isEqualTo("20.apiextensions.k8s.io:24.CustomResourceDefinition:1.-:27.crontabs.stable.example.com");
         assertThat(namespace.module()).isNull();
         assertThat(crd.module()).isNull();
@@ -163,6 +163,7 @@ class KubernetesObjectTest {
         } else {
             refused.hasNoCause();
         }
+        assertThatThrownBy(() -> KubernetesObject.parse(address).displayName()).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

@@ -54,6 +54,18 @@ class KubeConfigServiceTest {
             is(JacksonMapper.ofYaml().writeValueAsString(KubeConfigService.toKubeConfig(config, "web")))
         );
         assertThat(KubeConfigService.kubeconfig(new KubeConfigService.ClusterAccess(null, null, null), "web"), is((String) null));
+        assertThat(KubeConfigService.kubeconfig(new KubeConfigService.ClusterAccess(raw, config, "10.0.0.1"), "web"), is(raw));
+    }
+
+    @Test
+    void theAccessDoesNotPrintItsCredentials() {
+        var config = new ConfigBuilder(Config.empty()).withMasterUrl("https://10.0.0.1:6443").withOauthToken("a-token").build();
+        var printed = new KubeConfigService.ClusterAccess("token: a-secret-kubeconfig", config, "prod").toString();
+
+        assertThat(printed, is("ClusterAccess[cluster=prod, kubeconfig=true, connection=true]"));
+        assertThat(printed, not(containsString("a-secret-kubeconfig")));
+        assertThat(printed, not(containsString("a-token")));
+        assertThat(new KubeConfigService.ClusterAccess(null, null, null).toString(), is("ClusterAccess[cluster=null, kubeconfig=false, connection=false]"));
     }
 
     @Test

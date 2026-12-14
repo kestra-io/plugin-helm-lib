@@ -1,5 +1,6 @@
 package io.kestra.plugin.helm.shared;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,8 +15,12 @@ public record HelmArguments(String text, Map<String, String> env) {
     private static final String VERSION = "KESTRA_HELM_VERSION";
     private static final String VALUES = "KESTRA_HELM_VALUES_";
 
+    public HelmArguments {
+        env = Collections.unmodifiableMap(new LinkedHashMap<>(env));
+    }
+
     public static HelmArguments chart(ChartSource.ResolvedChart chart) {
-        if (chart == null) {
+        if (chart == null || chart.ref() == null) {
             throw new IllegalArgumentException("The chart must be resolved before its Helm arguments are built.");
         }
         if (chart.ref().startsWith("-")) {
