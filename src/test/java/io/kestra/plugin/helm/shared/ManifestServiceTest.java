@@ -1,0 +1,205 @@
+package io.kestra.plugin.helm.shared;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.Test;
+
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.startsWith;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class ManifestServiceTest {
+    private static final String MANIFEST = """
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: api
+          annotations:
+            helm.sh/hook: post-install
+            team: web
+            replicas: 3
+        ---
+        apiVersion: rbac.authorization.k8s.io/v1
+        kind: ClusterRole
+        metadata:
+          name: reader
+          namespace: ignored
+        ---
+        apiVersion: apiextensions.k8s.io/v1
+        kind: CustomResourceDefinition
+        metadata:
+          name: widgets.example.com
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata:
+          name: api
+          namespace: other
+        ---
+        ---
+        # only a comment
+        ---
+        apiVersion: v1
+        metadata:
+          name: no-kind
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata:
+          labels:
+            a: b
+        ---
+        kind: Service
+        metadata:
+          name: no-api-version
+        ---
+        apiVersion: v1
+        kind: List
+        items:
+          - apiVersion: v1
+            kind: Service
+            metadata:
+              name: inside-a-list
+          - apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: also-inside
+        """;
+
+    private static final List<KubernetesObject> OBJECTS = List.of(
+        new KubernetesObject("apps/v1", "Deployment", "web", "api"),
+        new KubernetesObject("rbac.authorization.k8s.io/v1", "ClusterRole", null, "reader"),
+        new KubernetesObject("apiextensions.k8s.io/v1", "CustomResourceDefinition", null, "widgets.example.com"),
+        new KubernetesObject("v1", "Service", "other", "api")
+    );
+
+    @Test
+    void parseKeepsCompleteDocumentsInOrder() {
+        var objects = ManifestService.parse(MANIFEST, "web", ManifestService.WELL_KNOWN_CLUSTER_SCOPED);
+
+        assertThat(objects, is(OBJECTS));
+        assertThat(objects.get(1).address(), is("25.rbac.authorization.k8s.io:11.ClusterRole:1.-:6.reader"));
+    }
+
+    @Test
+    void parseGivesNothingForABlankManifest() {
+        assertThat(ManifestService.parse(null, "web", Set.of()), is(empty()));
+        assertThat(ManifestService.parse("", "web", Set.of()), is(empty()));
+        assertThat(ManifestService.parse("  \n ", "web", Set.of()), is(empty()));
+    }
+
+    @Test
+    void parseFailsOnYamlThatDoesNotParse() {
+        var failure = assertThrows(IllegalStateException.class, () -> ManifestService.parse("kind: [unclosed", "web", Set.of()));
+
+        assertThat(failure.getMessage(), startsWith("Unable to parse the rendered Helm manifest"));
+        assertThat(failure.getCause(), instanceOf(IOException.class));
+    }
+
+    @Test
+    void parseTreatsAKindTheCallerPassesAsClusterScoped() {
+        var manifest = """
+            apiVersion: example.com/v1
+            kind: Widget
+            metadata:
+              name: w
+              namespace: web
+            """;
+
+        var objects = ManifestService.parse(manifest, "web", Set.of(new GroupKind("example.com", "Widget")));
+
+        assertThat(objects.getFirst().namespace(), is((String) null));
+    }
+
+    @Test
+    void parseRefusesNoClusterScopedSet() {
+        assertThrows(IllegalArgumentException.class, () -> ManifestService.parse(MANIFEST, "web", null));
+    }
+
+    @Test
+    void annotationsKeptPerDocument() {
+        var documents = ManifestService.documents(MANIFEST, "web", ManifestService.WELL_KNOWN_CLUSTER_SCOPED);
+
+        assertThat(documents.stream().map(ManifestService.Document::object).toList(), is(OBJECTS));
+        assertThat(documents.getFirst().annotations(), is(Map.of("helm.sh/hook", "post-install", "team", "web", "replicas", "3")));
+        assertThat(documents.stream().skip(1).map(ManifestService.Document::annotations).toList(), is(List.of(Map.of(), Map.of(), Map.of())));
+    }
+
+    @Test
+    void aNullAnnotationValueIsLeftOut() {
+        var manifest = """
+            apiVersion: v1
+            kind: Service
+            metadata:
+              name: api
+              annotations:
+                helm.sh/hook: ~
+                team: web
+            """;
+
+        assertThat(ManifestService.documents(manifest, "web", Set.of()).getFirst().annotations(), is(Map.of("team", "web")));
+    }
+
+    @Test
+    void clusterScopedFromApiResources() throws IOException {
+        var expected = Set.of(
+            new GroupKind("core", "ComponentStatus"), new GroupKind("core", "Namespace"), new GroupKind("core", "Node"),
+            new GroupKind("core", "PersistentVolume"),
+            new GroupKind("admissionregistration.k8s.io", "MutatingWebhookConfiguration"),
+            new GroupKind("admissionregistration.k8s.io", "ValidatingAdmissionPolicy"),
+            new GroupKind("admissionregistration.k8s.io", "ValidatingAdmissionPolicyBinding"),
+            new GroupKind("admissionregistration.k8s.io", "ValidatingWebhookConfiguration"),
+            new GroupKind("apiextensions.k8s.io", "CustomResourceDefinition"),
+            new GroupKind("apiregistration.k8s.io", "APIService"),
+            new GroupKind("authentication.k8s.io", "SelfSubjectReview"), new GroupKind("authentication.k8s.io", "TokenReview"),
+            new GroupKind("authorization.k8s.io", "SelfSubjectAccessReview"),
+            new GroupKind("authorization.k8s.io", "SelfSubjectRulesReview"),
+            new GroupKind("authorization.k8s.io", "SubjectAccessReview"),
+            new GroupKind("certificates.k8s.io", "CertificateSigningRequest"),
+            new GroupKind("flowcontrol.apiserver.k8s.io", "FlowSchema"),
+            new GroupKind("flowcontrol.apiserver.k8s.io", "PriorityLevelConfiguration"),
+            new GroupKind("k3s.cattle.io", "ETCDSnapshotFile"),
+            new GroupKind("networking.k8s.io", "IngressClass"), new GroupKind("networking.k8s.io", "IPAddress"),
+            new GroupKind("networking.k8s.io", "ServiceCIDR"),
+            new GroupKind("node.k8s.io", "RuntimeClass"),
+            new GroupKind("rbac.authorization.k8s.io", "ClusterRoleBinding"), new GroupKind("rbac.authorization.k8s.io", "ClusterRole"),
+            new GroupKind("scheduling.k8s.io", "PriorityClass"),
+            new GroupKind("storage.k8s.io", "CSIDriver"), new GroupKind("storage.k8s.io", "CSINode"),
+            new GroupKind("storage.k8s.io", "StorageClass"), new GroupKind("storage.k8s.io", "VolumeAttachment")
+        );
+
+        assertThat(ManifestService.clusterScoped(apiResources()), is(expected));
+        assertThat(ManifestService.clusterScoped("  \n"), is(empty()));
+        assertThat(ManifestService.clusterScoped("nodes v1 false"), is(empty()));
+        assertThat(ManifestService.clusterScoped("too short"), is(empty()));
+    }
+
+    @Test
+    void wellKnownMatchesApiResources() throws IOException {
+        // Kinds k3s lists without the `create` verb (never stored by a chart), from `kubectl api-resources --namespaced=false -o wide`.
+        var neverCreated = Set.of("ComponentStatus", "ETCDSnapshotFile", "SelfSubjectReview", "TokenReview",
+            "SelfSubjectAccessReview", "SelfSubjectRulesReview", "SubjectAccessReview");
+
+        var fromCluster = ManifestService.clusterScoped(apiResources()).stream()
+            .filter(groupKind -> !neverCreated.contains(groupKind.kind()))
+            .collect(Collectors.toSet());
+
+        assertThat(ManifestService.WELL_KNOWN_CLUSTER_SCOPED.size(), is(23));
+        assertThat(ManifestService.WELL_KNOWN_CLUSTER_SCOPED, containsInAnyOrder(fromCluster.toArray()));
+    }
+
+    private static String apiResources() throws IOException {
+        try (var stream = ManifestServiceTest.class.getResourceAsStream("/api-resources-cluster-scoped.txt")) {
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+}

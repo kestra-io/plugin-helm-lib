@@ -1,0 +1,116 @@
+package io.kestra.plugin.helm.shared;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+import com.fasterxml.jackson.databind.JsonNode;
+
+import io.kestra.core.serializers.JacksonMapper;
+
+public final class ManifestService {
+    // The kinds a chart can create that have no namespace; checked against `kubectl api-resources` in ManifestServiceTest.
+    public static final Set<GroupKind> WELL_KNOWN_CLUSTER_SCOPED = Set.of(
+        new GroupKind("core", "Namespace"), new GroupKind("core", "Node"), new GroupKind("core", "PersistentVolume"),
+        new GroupKind("admissionregistration.k8s.io", "MutatingWebhookConfiguration"),
+        new GroupKind("admissionregistration.k8s.io", "ValidatingAdmissionPolicy"),
+        new GroupKind("admissionregistration.k8s.io", "ValidatingAdmissionPolicyBinding"),
+        new GroupKind("admissionregistration.k8s.io", "ValidatingWebhookConfiguration"),
+        new GroupKind("apiextensions.k8s.io", "CustomResourceDefinition"),
+        new GroupKind("apiregistration.k8s.io", "APIService"),
+        new GroupKind("certificates.k8s.io", "CertificateSigningRequest"),
+        new GroupKind("flowcontrol.apiserver.k8s.io", "FlowSchema"),
+        new GroupKind("flowcontrol.apiserver.k8s.io", "PriorityLevelConfiguration"),
+        new GroupKind("networking.k8s.io", "IngressClass"), new GroupKind("networking.k8s.io", "IPAddress"),
+        new GroupKind("networking.k8s.io", "ServiceCIDR"),
+        new GroupKind("node.k8s.io", "RuntimeClass"),
+        new GroupKind("rbac.authorization.k8s.io", "ClusterRole"), new GroupKind("rbac.authorization.k8s.io", "ClusterRoleBinding"),
+        new GroupKind("scheduling.k8s.io", "PriorityClass"),
+        new GroupKind("storage.k8s.io", "CSIDriver"), new GroupKind("storage.k8s.io", "CSINode"),
+        new GroupKind("storage.k8s.io", "StorageClass"), new GroupKind("storage.k8s.io", "VolumeAttachment")
+    );
+
+    private ManifestService() {
+    }
+
+    public record Document(KubernetesObject object, Map<String, String> annotations) {
+    }
+
+    /**
+     * @param releaseNamespace the namespace of an object that names none
+     * @param clusterScoped the kinds that have no namespace, whatever {@code metadata.namespace} says
+     */
+    public static List<KubernetesObject> parse(String manifest, String releaseNamespace, Set<GroupKind> clusterScoped) {
+        return documents(manifest, releaseNamespace, clusterScoped).stream().map(Document::object).toList();
+    }
+
+    /**
+     * The objects of {@link #parse}, in the same order, with their annotations. A document that is empty, has no kind or
+     * name, or that {@link KubernetesObject} refuses is skipped; a {@code List}'s items are not expanded.
+     *
+     * @throws IllegalStateException when the manifest is not YAML
+     */
+    public static List<Document> documents(String manifest, String releaseNamespace, Set<GroupKind> clusterScoped) {
+        if (clusterScoped == null) {
+            throw new IllegalArgumentException("The cluster-scoped kinds must not be null; pass an empty set for none.");
+        }
+        if (manifest == null || manifest.isBlank()) {
+            return List.of();
+        }
+
+        var documents = new ArrayList<Document>();
+        try (var nodes = JacksonMapper.ofYaml().readerFor(JsonNode.class).readValues(manifest)) {
+            while (nodes.hasNextValue()) {
+                toDocument((JsonNode) nodes.nextValue(), releaseNamespace, clusterScoped).ifPresent(documents::add);
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException("Unable to parse the rendered Helm manifest: %s".formatted(e.getMessage()), e);
+        }
+        return documents;
+    }
+
+    /**
+     * @param apiResourcesTable {@code kubectl api-resources --namespaced=false --no-headers}: the API version and the kind are
+     *        the third and the last of its columns, and the short names column may be empty
+     */
+    public static Set<GroupKind> clusterScoped(String apiResourcesTable) {
+        var kinds = new HashSet<GroupKind>();
+        for (var line : apiResourcesTable.lines().toList()) {
+            var columns = line.trim().split("\\s+");
+            if (columns.length >= 4) {
+                var apiVersion = columns[columns.length - 3];
+                var slash = apiVersion.indexOf('/');
+                kinds.add(new GroupKind(slash < 0 ? "core" : apiVersion.substring(0, slash), columns[columns.length - 1]));
+            }
+        }
+        return kinds;
+    }
+
+    private static Optional<Document> toDocument(JsonNode node, String releaseNamespace, Set<GroupKind> clusterScoped) {
+        var metadata = node.path("metadata");
+        var apiVersion = node.path("apiVersion").asText(null);
+        var kind = node.path("kind").asText(null);
+        var namespace = metadata.path("namespace").asText(releaseNamespace);
+        try {
+            var probe = new KubernetesObject(apiVersion, kind, namespace, metadata.path("name").asText(null));
+            var object = clusterScoped.contains(GroupKind.of(probe)) ? new KubernetesObject(apiVersion, kind, null, probe.name()) : probe;
+            return Optional.of(new Document(object, annotations(metadata.path("annotations"))));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static Map<String, String> annotations(JsonNode annotations) {
+        var map = new LinkedHashMap<String, String>();
+        annotations.fields().forEachRemaining(entry -> {
+            if (!entry.getValue().isNull()) {
+                map.put(entry.getKey(), entry.getValue().asText());
+            }
+        });
+        return map;
+    }
+}

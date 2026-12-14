@@ -1,0 +1,101 @@
+package io.kestra.plugin.helm.shared;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+import io.kestra.core.junit.annotations.KestraTest;
+import io.kestra.core.models.property.Property;
+import io.kestra.core.runners.RunContextFactory;
+
+import jakarta.inject.Inject;
+import org.junit.jupiter.api.Test;
+
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+@KestraTest
+class HelmArgumentsTest {
+    private static final String REPOSITORY = "https://charts.example.com/a'b;$(id)";
+
+    @Inject
+    private RunContextFactory runContextFactory;
+
+    private ChartSource.ResolvedChart resolve(ChartSource source) throws Exception {
+        return source.resolve(runContextFactory.of());
+    }
+
+    @Test
+    void chartCarriesEachValueInAVariable() throws Exception {
+        var chart = resolve(ChartSource.builder()
+            .repository(Property.ofValue(REPOSITORY))
+            .name(Property.ofValue("shop"))
+            .version(Property.ofValue("1.2.3"))
+            .build());
+
+        var arguments = HelmArguments.chart(chart);
+
+        assertThat(arguments.text(), is("\"$KESTRA_HELM_CHART\" --repo=\"$KESTRA_HELM_REPO\" --version=\"$KESTRA_HELM_VERSION\""));
+        assertThat(arguments.env(), is(Map.of(
+            "KESTRA_HELM_CHART", "shop",
+            "KESTRA_HELM_REPO", REPOSITORY,
+            "KESTRA_HELM_VERSION", "1.2.3"
+        )));
+        assertThat(arguments.text(), not(containsString("charts.example.com")));
+    }
+
+    @Test
+    void chartLeavesOutARepositoryAndAVersionNobodyGave() throws Exception {
+        var arguments = HelmArguments.chart(resolve(ChartSource.builder().path(Property.ofValue("./charts/shop")).build()));
+
+        assertThat(arguments.text(), is("\"$KESTRA_HELM_CHART\""));
+        assertThat(arguments.env(), is(Map.of("KESTRA_HELM_CHART", "./charts/shop")));
+    }
+
+    @Test
+    void chartRefusesAReferenceThatHelmWouldReadAsAFlag() throws Exception {
+        var chart = resolve(ChartSource.builder().path(Property.ofValue("--post-renderer")).build());
+
+        var failure = assertThrows(IllegalArgumentException.class, () -> HelmArguments.chart(chart));
+
+        assertThat(failure.getMessage(), containsString("./<path>"));
+    }
+
+    @Test
+    void chartRefusesANullChart() {
+        assertThrows(IllegalArgumentException.class, () -> HelmArguments.chart(null));
+    }
+
+    @Test
+    void valuesCarryEachFileInAVariableInOrder() {
+        var files = List.of("base.yaml", "it's prod.yaml", ".kestra-values.yaml");
+
+        var arguments = HelmArguments.values(files);
+
+        assertThat(arguments.text(), is(" --values=\"$KESTRA_HELM_VALUES_0\" --values=\"$KESTRA_HELM_VALUES_1\" --values=\"$KESTRA_HELM_VALUES_2\""));
+        assertThat(arguments.env(), is(Map.of(
+            "KESTRA_HELM_VALUES_0", "base.yaml",
+            "KESTRA_HELM_VALUES_1", "it's prod.yaml",
+            "KESTRA_HELM_VALUES_2", ".kestra-values.yaml"
+        )));
+        assertThat(arguments.text(), not(containsString("prod")));
+    }
+
+    @Test
+    void valuesGiveNothingForNoFile() {
+        var arguments = HelmArguments.values(List.of());
+
+        assertThat(arguments.text(), is(""));
+        assertThat(arguments.env(), is(Map.of()));
+    }
+
+    @Test
+    void valuesRefuseANullListAndABlankEntry() {
+        assertThrows(IllegalArgumentException.class, () -> HelmArguments.values(null));
+        assertThrows(IllegalArgumentException.class, () -> HelmArguments.values(List.of("base.yaml", " ")));
+        assertThrows(IllegalArgumentException.class, () -> HelmArguments.values(Arrays.asList("base.yaml", null)));
+    }
+}
