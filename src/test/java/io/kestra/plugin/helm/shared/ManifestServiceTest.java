@@ -251,18 +251,22 @@ class ManifestServiceTest {
     }
 
     @Test
-    void aNullAnnotationValueIsLeftOut() {
+    void everyAnnotationKeyIsKeptAndANullOrEmptyValueReadsAsEmptyText() {
         var manifest = """
             apiVersion: v1
             kind: Service
             metadata:
               name: api
               annotations:
-                helm.sh/hook: ~
+                tilde: ~
+                nullWord: null
+                noValue:
+                emptyText: ""
                 team: web
             """;
 
-        assertThat(ManifestService.documents(manifest, "web", Set.of()).getFirst().annotations(), is(Map.of("team", "web")));
+        assertThat(ManifestService.documents(manifest, "web", Set.of()).getFirst().annotations(),
+            is(Map.of("tilde", "", "nullWord", "", "noValue", "", "emptyText", "", "team", "web")));
     }
 
     @Test

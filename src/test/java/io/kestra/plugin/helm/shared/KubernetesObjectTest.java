@@ -52,6 +52,14 @@ class KubernetesObjectTest {
     }
 
     @Test
+    void shouldNameANamespacedObjectWithItsNamespaceWhenDisplayed() {
+        var deployment = new KubernetesObject("apps/v1", "Deployment", "web", "api");
+
+        assertThat(deployment.displayName()).isEqualTo("Deployment web/api");
+        assertThat(KubernetesObject.parse(deployment.address()).displayName()).isEqualTo("Deployment web/api");
+    }
+
+    @Test
     void shouldUseADashAsTheNamespaceWhenTheObjectIsClusterScoped() {
         var namespace = new KubernetesObject("v1", "Namespace", null, "web");
         var crd = new KubernetesObject("apiextensions.k8s.io/v1", "CustomResourceDefinition", null, "crontabs.stable.example.com");

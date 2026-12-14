@@ -71,6 +71,13 @@ class HelmArgumentsTest {
     }
 
     @Test
+    void noVariablesAreAMapNotNull() {
+        var failure = assertThrows(IllegalArgumentException.class, () -> new HelmArguments("", null));
+
+        assertThat(failure.getMessage(), containsString("empty when there are none"));
+    }
+
+    @Test
     void theVariablesCannotBeChangedByTheCaller() {
         var values = HelmArguments.values(List.of("base.yaml"));
 

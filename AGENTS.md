@@ -34,14 +34,12 @@ Source under `io.kestra.plugin.helm.shared`:
 
 ### Key Plugin Classes
 
-All under `io.kestra.plugin.helm.shared`:
-
-- `KubernetesObject`: one object's apiVersion, kind, namespace and name; its type and its asset address.
-- `GroupKind`: a kind with its API group, to tell cluster-scoped kinds apart.
-- `ManifestService`: the objects of a rendered manifest and the cluster-scoped kinds.
-- `ChartSource`: the `chart` property model and its resolution to a chart reference.
-- `HelmArguments`: the chart and values arguments of a Helm command line, with their values as environment variables.
-- `KubeConfigService`: the kubeconfig a Helm command reads, from a raw kubeconfig or a `connection`.
+- `io.kestra.plugin.helm.shared.KubernetesObject`: one object's apiVersion, kind, namespace and name; its type and its asset address.
+- `io.kestra.plugin.helm.shared.GroupKind`: a kind with its API group, to tell cluster-scoped kinds apart.
+- `io.kestra.plugin.helm.shared.ManifestService`: the objects of a rendered manifest and the cluster-scoped kinds.
+- `io.kestra.plugin.helm.shared.ChartSource`: the `chart` property model and its resolution to a chart reference.
+- `io.kestra.plugin.helm.shared.HelmArguments`: the chart and values arguments of a Helm command line, with their values as environment variables.
+- `io.kestra.plugin.helm.shared.KubeConfigService`: the kubeconfig a Helm command reads, from a raw kubeconfig or a `connection`.
 
 ### Project Structure
 

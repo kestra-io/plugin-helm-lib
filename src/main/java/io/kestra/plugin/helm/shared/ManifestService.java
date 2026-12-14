@@ -124,13 +124,17 @@ public final class ManifestService {
         return declared.isTextual() && !declared.asText().isBlank() ? declared.asText() : releaseNamespace;
     }
 
+    private static String text(JsonNode value) {
+        if (value.isNull()) {
+            return "";
+        }
+        return value.isValueNode() ? value.asText() : value.toString();
+    }
+
     private static Map<String, String> annotations(JsonNode annotations) {
         var map = new LinkedHashMap<String, String>();
         annotations.fields().forEachRemaining(entry -> {
-            var value = entry.getValue();
-            if (!value.isNull()) {
-                map.put(entry.getKey(), value.isValueNode() ? value.asText() : value.toString());
-            }
+            map.put(entry.getKey(), text(entry.getValue()));
         });
         return Collections.unmodifiableMap(map);
     }

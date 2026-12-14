@@ -16,6 +16,9 @@ public record HelmArguments(String text, Map<String, String> env) {
     private static final String VALUES = "KESTRA_HELM_VALUES_";
 
     public HelmArguments {
+        if (env == null) {
+            throw new IllegalArgumentException("The variables must be a map, empty when there are none.");
+        }
         env = Collections.unmodifiableMap(new LinkedHashMap<>(env));
     }
 
