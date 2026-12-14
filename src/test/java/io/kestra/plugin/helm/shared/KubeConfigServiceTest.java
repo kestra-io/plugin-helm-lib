@@ -183,6 +183,47 @@ class KubeConfigServiceTest {
         );
     }
 
+    @Test
+    void shouldCarryClientCertificateAndKeyDataAndAProviderToken() {
+        Config config = new ConfigBuilder(Config.empty())
+            .withMasterUrl("https://cluster.example.com:6443")
+            .withClientCertData(BASE64)
+            .withClientKeyData(BASE64)
+            .withOauthTokenProvider(() -> "provider-token")
+            .build();
+
+        Map<String, Object> user = user(KubeConfigService.toKubeConfig(config, null));
+
+        assertThat(user, hasEntry("client-certificate-data", BASE64));
+        assertThat(user, hasEntry("client-key-data", BASE64));
+        assertThat(user, hasEntry("token", "provider-token"));
+    }
+
+    @Test
+    void shouldLeaveBlankCredentialsOutAndTakeTheNamespaceOfTheConfigWhenNoneIsGiven() {
+        Config config = new ConfigBuilder(Config.empty())
+            .withMasterUrl("https://cluster.example.com:6443")
+            .withOauthToken(" ")
+            .withClientCertData(" ")
+            .withUsername(" ")
+            .withPassword(" ")
+            .withNamespace("from-config")
+            .build();
+
+        Map<String, Object> kubeConfig = KubeConfigService.toKubeConfig(config, null);
+
+        assertThat(user(kubeConfig), is(aMapWithSize(0)));
+        assertThat(context(kubeConfig), hasEntry("namespace", "from-config"));
+        assertThat(context(KubeConfigService.toKubeConfig(new ConfigBuilder(Config.empty()).build(), " ")), not(hasKey("namespace")));
+    }
+
+    @Test
+    void shouldAcceptAKubeconfigWithNoUsersNoClustersAndAUserWithNoCredentials() {
+        KubeConfigService.requireInlineCredentials("apiVersion: v1\nkind: Config\n");
+        KubeConfigService.requireInlineCredentials("apiVersion: v1\nkind: Config\nusers:\n  - name: u\n");
+        KubeConfigService.requireInlineCredentials("apiVersion: v1\nkind: Config\nclusters:\n  - name: c\n");
+    }
+
     private static String kubeconfig(String clusterFields, String userFields) {
         return """
             apiVersion: v1

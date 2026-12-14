@@ -96,6 +96,19 @@ class ChartSourceTest {
     }
 
     @Test
+    void shouldAddTheVersionToTheReferenceOfABareChartName() throws Exception {
+        ChartSource.ResolvedChart resolved = ChartSource.builder()
+            .name(Property.ofValue("nginx"))
+            .version(Property.ofValue("1.2.3"))
+            .build()
+            .resolve(runContext());
+
+        assertThat(resolved.ref(), is("nginx"));
+        assertThat(resolved.version(), is("1.2.3"));
+        assertThat(resolved.reference(), is("nginx:1.2.3"));
+    }
+
+    @Test
     void shouldOmitTheVersionFromTheReferenceWhenUnset() throws Exception {
         ChartSource.ResolvedChart resolved = ChartSource.builder()
             .repository(Property.ofValue("https://helm.github.io/examples"))
