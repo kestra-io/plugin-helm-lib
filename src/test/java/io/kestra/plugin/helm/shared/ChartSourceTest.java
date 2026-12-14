@@ -97,7 +97,7 @@ class ChartSourceTest {
 
     @Test
     void shouldAddTheVersionToTheReferenceOfABareChartName() throws Exception {
-        ChartSource.ResolvedChart resolved = ChartSource.builder()
+        var resolved = ChartSource.builder()
             .name(Property.ofValue("nginx"))
             .version(Property.ofValue("1.2.3"))
             .build()

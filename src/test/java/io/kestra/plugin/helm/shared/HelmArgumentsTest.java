@@ -56,6 +56,18 @@ class HelmArgumentsTest {
     }
 
     @Test
+    void chartPassesABlankRepositoryAndVersionAsTheyAre() {
+        var arguments = HelmArguments.chart(new ChartSource.ResolvedChart("shop", "", " ", "shop"));
+
+        assertThat(arguments.text(), is("\"$KESTRA_HELM_CHART\" --repo=\"$KESTRA_HELM_REPO\" --version=\"$KESTRA_HELM_VERSION\""));
+        assertThat(arguments.env(), is(Map.of(
+            "KESTRA_HELM_CHART", "shop",
+            "KESTRA_HELM_REPO", "",
+            "KESTRA_HELM_VERSION", " "
+        )));
+    }
+
+    @Test
     void chartRefusesAReferenceThatHelmWouldReadAsAFlag() throws Exception {
         var chart = resolve(ChartSource.builder().path(Property.ofValue("--post-renderer")).build());
 

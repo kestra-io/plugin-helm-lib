@@ -195,6 +195,25 @@ class ManifestServiceTest {
     }
 
     @Test
+    void aListDoesNotGiveItsOwnNamespaceToItsItems() {
+        var manifest = """
+            apiVersion: v1
+            kind: List
+            metadata:
+              namespace: other
+            items:
+              - apiVersion: v1
+                kind: ConfigMap
+                metadata:
+                  name: settings
+            """;
+
+        var objects = ManifestService.parse(manifest, "web", ManifestService.WELL_KNOWN_CLUSTER_SCOPED);
+
+        assertThat(objects, is(List.of(new KubernetesObject("v1", "ConfigMap", "web", "settings"))));
+    }
+
+    @Test
     void aListWithoutAnItemsArrayGivesNothing() {
         var manifest = """
             apiVersion: v1

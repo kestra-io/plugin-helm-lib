@@ -45,7 +45,7 @@ Source under `io.kestra.plugin.helm.shared`:
 
 ```
 src/main/java/io/kestra/plugin/helm/shared/   the six classes above
-src/test/java/io/kestra/plugin/helm/shared/   one test class per class, plus LibraryJarTest
+src/test/java/io/kestra/plugin/helm/shared/   `<Class>Test` per class (KubeConfigServiceResolveTest for `resolve`; GroupKind through ManifestServiceTest), plus LibraryJarTest
 src/test/resources/api-resources-cluster-scoped.txt   `kubectl api-resources --namespaced=false --no-headers` on k3s
 ```
 
