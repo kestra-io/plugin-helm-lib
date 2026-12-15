@@ -38,6 +38,9 @@ public final class KubeConfigService {
      * The kubeconfig a Helm command reads: the raw one as given, the one built from the connection, or {@code null} for neither.
      */
     public static String kubeconfig(ClusterAccess access, String namespace) throws Exception {
+        if (access == null) {
+            throw new IllegalArgumentException("The cluster access is required to build the kubeconfig; resolve it from `kubeconfig` or `connection` first.");
+        }
         if (access.kubeconfig() != null || access.connectionConfig() == null) {
             return access.kubeconfig();
         }

@@ -59,6 +59,13 @@ class KubeConfigServiceTest {
     }
 
     @Test
+    void kubeconfigRefusesNoAccess() {
+        var failure = assertThrows(IllegalArgumentException.class, () -> KubeConfigService.kubeconfig(null, "web"));
+
+        assertThat(failure.getMessage(), is("The cluster access is required to build the kubeconfig; resolve it from `kubeconfig` or `connection` first."));
+    }
+
+    @Test
     void theAccessDoesNotPrintItsCredentials() {
         var config = new ConfigBuilder(Config.empty()).withMasterUrl("https://10.0.0.1:6443").withOauthToken("a-token").build();
         var printed = new KubeConfigService.ClusterAccess("token: a-secret-kubeconfig", config, "prod").toString();

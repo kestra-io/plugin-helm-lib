@@ -1,5 +1,6 @@
 package io.kestra.plugin.helm.shared;
 
+import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +12,7 @@ import io.kestra.core.runners.RunContextFactory;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -80,16 +82,28 @@ class HelmArgumentsTest {
     }
 
     @Test
-    void chartRefusesANullChartAndANullReference() {
-        assertThrows(IllegalArgumentException.class, () -> HelmArguments.chart(null));
-        assertThrows(IllegalArgumentException.class, () -> HelmArguments.chart(new ChartSource.ResolvedChart(null, null, null, null)));
+    void chartRefusesANullChart() {
+        var failure = assertThrows(IllegalArgumentException.class, () -> HelmArguments.chart(null));
+
+        assertThat(failure.getMessage(), is("The chart must be resolved to a reference before its Helm arguments are built."));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void chartRefusesAReferenceThatIsNullOrBlank(String ref) {
+        var chart = new ChartSource.ResolvedChart(ref, null, null, null);
+
+        var failure = assertThrows(IllegalArgumentException.class, () -> HelmArguments.chart(chart));
+
+        assertThat(failure.getMessage(), is("The chart must be resolved to a reference before its Helm arguments are built."));
     }
 
     @Test
-    void noVariablesAreAMapNotNull() {
-        var failure = assertThrows(IllegalArgumentException.class, () -> new HelmArguments("", null));
-
-        assertThat(failure.getMessage(), containsString("empty when there are none"));
+    void everyInstanceComesFromChartOrValues() {
+        assertThat(HelmArguments.class.getConstructors().length, is(0));
+        assertThat(Arrays.stream(HelmArguments.class.getDeclaredConstructors())
+            .anyMatch(constructor -> Modifier.isProtected(constructor.getModifiers())), is(false));
     }
 
     @Test

@@ -8,25 +8,37 @@ import java.util.Map;
 import io.kestra.core.utils.PebbleUtil;
 
 /**
- * @param text constant arguments that only name environment variables, so no user value is ever parsed by the shell
- * @param env the variables {@code text} reads, to add to the command's environment
+ * The chart and values arguments of a Helm command line: {@link #text()} only names environment variables, so no user
+ * value is ever parsed by the shell, and {@link #env()} holds the values. Built only by {@link #chart} and {@link #values}.
  */
-public record HelmArguments(String text, Map<String, String> env) {
+public final class HelmArguments {
     private static final String CHART = "KESTRA_HELM_CHART";
     private static final String REPOSITORY = "KESTRA_HELM_REPO";
     private static final String VERSION = "KESTRA_HELM_VERSION";
     private static final String VALUES = "KESTRA_HELM_VALUES_";
 
-    public HelmArguments {
-        if (env == null) {
-            throw new IllegalArgumentException("The variables must be a map, empty when there are none.");
-        }
-        env = Collections.unmodifiableMap(new LinkedHashMap<>(env));
+    private final String text;
+    private final Map<String, String> env;
+
+    private HelmArguments(String text, Map<String, String> env) {
+        this.text = text;
+        this.env = Collections.unmodifiableMap(env);
+    }
+
+    public String text() {
+        return text;
+    }
+
+    /**
+     * The variables {@link #text()} reads, in order, to add to the command's environment.
+     */
+    public Map<String, String> env() {
+        return env;
     }
 
     public static HelmArguments chart(ChartSource.ResolvedChart chart) {
-        if (chart == null || chart.ref() == null) {
-            throw new IllegalArgumentException("The chart must be resolved before its Helm arguments are built.");
+        if (chart == null || chart.ref() == null || chart.ref().isBlank()) {
+            throw new IllegalArgumentException("The chart must be resolved to a reference before its Helm arguments are built.");
         }
         refusePebble("The chart", chart.ref());
         refusePebble("The chart repository", chart.repository());
@@ -49,6 +61,9 @@ public record HelmArguments(String text, Map<String, String> env) {
         return new HelmArguments(text.toString(), env);
     }
 
+    /**
+     * Each file's {@code --values} argument starts with a space, so the text goes right after the caller's other arguments.
+     */
     public static HelmArguments values(List<String> files) {
         if (files == null) {
             throw new IllegalArgumentException("The values files must be a list, empty when there are none.");

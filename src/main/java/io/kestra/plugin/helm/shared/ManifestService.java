@@ -42,7 +42,7 @@ public final class ManifestService {
     }
 
     /**
-     * @param releaseNamespace the namespace of an object that names none
+     * @param releaseNamespace the namespace of an object that names none; refused when blank, {@code -} or holding {@code /}
      * @param clusterScoped the kinds that have no namespace, whatever {@code metadata.namespace} says
      */
     public static List<KubernetesObject> parse(String manifest, String releaseNamespace, Set<GroupKind> clusterScoped) {
@@ -60,6 +60,9 @@ public final class ManifestService {
         if (clusterScoped == null) {
             throw new IllegalArgumentException("The cluster-scoped kinds must not be null; pass an empty set for none.");
         }
+        if (releaseNamespace == null || releaseNamespace.isBlank() || "-".equals(releaseNamespace) || releaseNamespace.contains("/")) {
+            throw new IllegalArgumentException("The release namespace must be a Kubernetes namespace name, such as `web`: not blank, not `-` and with no `/`.");
+        }
         if (manifest == null || manifest.isBlank()) {
             return List.of();
         }
@@ -70,16 +73,19 @@ public final class ManifestService {
                 collect((JsonNode) nodes.nextValue(), releaseNamespace, clusterScoped, documents);
             }
         } catch (Exception e) {
-            throw new IllegalStateException("Unable to parse the rendered Helm manifest: %s".formatted(e.getMessage()), e);
+            throw new IllegalStateException("Unable to parse the rendered Helm manifest; check that the chart renders valid YAML with `helm template`: %s".formatted(e.getMessage()), e);
         }
         return List.copyOf(documents);
     }
 
     /**
      * @param apiResourcesTable {@code kubectl api-resources --namespaced=false --no-headers}: the API version and the kind are
-     *        the third and the last of its columns, and the short names column may be empty
+     *        the third and the last of its columns, and the short names column may be empty; null or blank gives no kind
      */
     public static Set<GroupKind> clusterScoped(String apiResourcesTable) {
+        if (apiResourcesTable == null) {
+            return Set.of();
+        }
         var kinds = new HashSet<GroupKind>();
         for (var line : apiResourcesTable.lines().toList()) {
             var columns = line.trim().split("\\s+");

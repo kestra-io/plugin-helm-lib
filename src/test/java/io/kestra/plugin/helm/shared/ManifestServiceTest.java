@@ -9,6 +9,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -62,6 +65,8 @@ class ManifestServiceTest {
         kind: Service
         metadata:
           name: no-api-version
+        ---
+        just-text
         ---
         apiVersion: v1
         kind: List
@@ -151,7 +156,7 @@ class ManifestServiceTest {
     void parseFailsOnYamlThatDoesNotParse() {
         var failure = assertThrows(IllegalStateException.class, () -> ManifestService.parse("kind: [unclosed", "web", Set.of()));
 
-        assertThat(failure.getMessage(), startsWith("Unable to parse the rendered Helm manifest"));
+        assertThat(failure.getMessage(), startsWith("Unable to parse the rendered Helm manifest; check that the chart renders valid YAML with `helm template`: "));
         assertThat(failure.getCause(), instanceOf(IOException.class));
     }
 
@@ -240,7 +245,26 @@ class ManifestServiceTest {
 
     @Test
     void parseRefusesNoClusterScopedSet() {
-        assertThrows(IllegalArgumentException.class, () -> ManifestService.parse(MANIFEST, "web", null));
+        var failure = assertThrows(IllegalArgumentException.class, () -> ManifestService.parse(MANIFEST, "web", null));
+
+        assertThat(failure.getMessage(), is("The cluster-scoped kinds must not be null; pass an empty set for none."));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  ", "-", "a/b"})
+    void aReleaseNamespaceThatNamesNoNamespaceIsRefused(String releaseNamespace) {
+        var message = "The release namespace must be a Kubernetes namespace name, such as `web`: not blank, not `-` and with no `/`.";
+
+        for (var manifest : new String[]{MANIFEST, ""}) {
+            var parse = assertThrows(IllegalArgumentException.class,
+                () -> ManifestService.parse(manifest, releaseNamespace, ManifestService.WELL_KNOWN_CLUSTER_SCOPED));
+            var documents = assertThrows(IllegalArgumentException.class,
+                () -> ManifestService.documents(manifest, releaseNamespace, ManifestService.WELL_KNOWN_CLUSTER_SCOPED));
+
+            assertThat(parse.getMessage(), is(message));
+            assertThat(documents.getMessage(), is(message));
+        }
     }
 
     @Test
@@ -318,6 +342,7 @@ class ManifestServiceTest {
 
         assertThat(ManifestService.clusterScoped(apiResources()), is(expected));
         assertThat(ManifestService.clusterScoped("  \n"), is(empty()));
+        assertThat(ManifestService.clusterScoped(null), is(empty()));
         assertThat(ManifestService.clusterScoped("nodes v1 false"), is(empty()));
         assertThat(ManifestService.clusterScoped("too short"), is(empty()));
     }
