@@ -54,15 +54,14 @@ public final class ManifestService {
      * name, or that {@link KubernetesObject} refuses is skipped; a {@code List} gives its items, nested ones included,
      * as Helm installs them.
      *
+     * @throws IllegalArgumentException when the release namespace names none, or the cluster-scoped kinds are null
      * @throws IllegalStateException when the manifest is not YAML
      */
     public static List<Document> documents(String manifest, String releaseNamespace, Set<GroupKind> clusterScoped) {
         if (clusterScoped == null) {
             throw new IllegalArgumentException("The cluster-scoped kinds must not be null; pass an empty set for none.");
         }
-        if (releaseNamespace == null || releaseNamespace.isBlank() || "-".equals(releaseNamespace) || releaseNamespace.contains("/")) {
-            throw new IllegalArgumentException("The release namespace must be a Kubernetes namespace name, such as `web`: not blank, not `-` and with no `/`.");
-        }
+        KubernetesObject.requireNamespaceName("release namespace", releaseNamespace);
         if (manifest == null || manifest.isBlank()) {
             return List.of();
         }

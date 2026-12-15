@@ -61,6 +61,21 @@ public record KubernetesObject(String apiVersion, String kind, String namespace,
         }
     }
 
+    /**
+     * The one check that a value names a namespace, shared by both plugins so they refuse the same values.
+     *
+     * @param role the caller's name for the value, in the message
+     * @param value the namespace to check
+     * @return {@code value}, unchanged
+     * @throws IllegalArgumentException when the value is null, blank, {@code -} or holds {@code /}
+     */
+    public static String requireNamespaceName(String role, String value) {
+        if (isBlank(value) || namesNoNamespace(value)) {
+            throw new IllegalArgumentException("The %s must be a Kubernetes namespace name, such as `web`: not blank, not `-` and with no `/`.".formatted(role));
+        }
+        return value;
+    }
+
     public String group() {
         var slash = apiVersion.indexOf('/');
         return slash < 0 ? "core" : apiVersion.substring(0, slash);
@@ -148,10 +163,14 @@ public record KubernetesObject(String apiVersion, String kind, String namespace,
         if (isBlank(namespace)) {
             return null;
         }
-        if (namespace.contains("/") || CLUSTER_SCOPED.equals(namespace)) {
+        if (namesNoNamespace(namespace)) {
             throw new IllegalArgumentException("The namespace '%s' must hold no '/' and must not be '-', which marks a cluster-scoped object; use 'web', for example.".formatted(namespace));
         }
         return namespace;
+    }
+
+    private static boolean namesNoNamespace(String value) {
+        return value.contains("/") || CLUSTER_SCOPED.equals(value);
     }
 
     private static boolean isApiVersion(String value) {

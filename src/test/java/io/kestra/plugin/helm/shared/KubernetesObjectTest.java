@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -172,6 +173,20 @@ class KubernetesObjectTest {
             refused.hasNoCause();
         }
         assertThatThrownBy(() -> KubernetesObject.parse(address).displayName()).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldReturnTheValueWhenItIsANamespaceName() {
+        assertThat(KubernetesObject.requireNamespaceName("release namespace", "web")).isEqualTo("web");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  ", "-", "a/b"})
+    void shouldRefuseAValueWhenItNamesNoNamespace(String value) {
+        assertThatThrownBy(() -> KubernetesObject.requireNamespaceName("`namespace` property", value))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("The `namespace` property must be a Kubernetes namespace name, such as `web`: not blank, not `-` and with no `/`.");
     }
 
     @Test
