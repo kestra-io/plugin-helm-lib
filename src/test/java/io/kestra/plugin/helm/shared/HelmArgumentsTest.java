@@ -10,8 +10,11 @@ import io.kestra.core.runners.RunContextFactory;
 
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
@@ -124,5 +127,43 @@ class HelmArgumentsTest {
         assertThrows(IllegalArgumentException.class, () -> HelmArguments.values(null));
         assertThrows(IllegalArgumentException.class, () -> HelmArguments.values(List.of("base.yaml", " ")));
         assertThrows(IllegalArgumentException.class, () -> HelmArguments.values(Arrays.asList("base.yaml", null)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{{ 'x' }}", "{% if true %}x{% endif %}", "{# note #}"})
+    void chartRefusesAReferenceHoldingAPebbleDelimiter(String delimited) {
+        var chart = new ChartSource.ResolvedChart("./charts/%s".formatted(delimited), null, null, "shop");
+
+        var failure = assertThrows(IllegalArgumentException.class, () -> HelmArguments.chart(chart));
+
+        assertThat(failure.getMessage(), allOf(containsString("The chart "), containsString("Pebble delimiter")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{{ 'x' }}", "{% if true %}x{% endif %}", "{# note #}"})
+    void chartRefusesARepositoryHoldingAPebbleDelimiter(String delimited) {
+        var chart = new ChartSource.ResolvedChart("shop", "https://charts.example.com/%s".formatted(delimited), null, "shop");
+
+        var failure = assertThrows(IllegalArgumentException.class, () -> HelmArguments.chart(chart));
+
+        assertThat(failure.getMessage(), allOf(containsString("The chart repository "), containsString("Pebble delimiter")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{{ 'x' }}", "{% if true %}x{% endif %}", "{# note #}"})
+    void chartRefusesAVersionHoldingAPebbleDelimiter(String delimited) {
+        var chart = new ChartSource.ResolvedChart("shop", null, "1.2.3%s".formatted(delimited), "shop");
+
+        var failure = assertThrows(IllegalArgumentException.class, () -> HelmArguments.chart(chart));
+
+        assertThat(failure.getMessage(), allOf(containsString("The chart version "), containsString("Pebble delimiter")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{{ 'x' }}.yaml", "{% if true %}x{% endif %}.yaml", "{# note #}.yaml"})
+    void valuesRefuseAFileHoldingAPebbleDelimiter(String delimited) {
+        var failure = assertThrows(IllegalArgumentException.class, () -> HelmArguments.values(List.of("base.yaml", delimited)));
+
+        assertThat(failure.getMessage(), allOf(containsString("The values file at position 1 "), containsString("Pebble delimiter")));
     }
 }

@@ -14,6 +14,7 @@ public record HelmArguments(String text, Map<String, String> env) {
     private static final String REPOSITORY = "KESTRA_HELM_REPO";
     private static final String VERSION = "KESTRA_HELM_VERSION";
     private static final String VALUES = "KESTRA_HELM_VALUES_";
+    private static final List<String> PEBBLE_OPENERS = List.of("{{", "{%", "{#");
 
     public HelmArguments {
         if (env == null) {
@@ -26,6 +27,9 @@ public record HelmArguments(String text, Map<String, String> env) {
         if (chart == null || chart.ref() == null) {
             throw new IllegalArgumentException("The chart must be resolved before its Helm arguments are built.");
         }
+        refusePebble("The chart", chart.ref());
+        refusePebble("The chart repository", chart.repository());
+        refusePebble("The chart version", chart.version());
         if (chart.ref().startsWith("-")) {
             throw new IllegalArgumentException("The chart '%s' would be read by Helm as a flag; write a local path as './<path>'.".formatted(chart.ref()));
         }
@@ -56,9 +60,19 @@ public record HelmArguments(String text, Map<String, String> env) {
             if (file == null || file.isBlank()) {
                 throw new IllegalArgumentException("The values file at position %d must not be blank.".formatted(i));
             }
+            refusePebble("The values file at position %d".formatted(i), file);
             text.append(" --values=\"$%s%d\"".formatted(VALUES, i));
             env.put(VALUES + i, file);
         }
         return new HelmArguments(text.toString(), env);
+    }
+
+    // The task runner renders every environment value again, so a delimiter left in a rendered value would be evaluated.
+    private static void refusePebble(String role, String value) {
+        if (value != null && PEBBLE_OPENERS.stream().anyMatch(value::contains)) {
+            throw new IllegalArgumentException(
+                "%s cannot hold a Pebble delimiter ({{, {%% or {#), because the task runner renders its environment again; remove the delimiter from the text.".formatted(role)
+            );
+        }
     }
 }

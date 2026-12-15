@@ -29,7 +29,8 @@ Source under `io.kestra.plugin.helm.shared`:
 - `ChartSource`: the `chart` property model (repository, OCI registry, name, version, path) and its `resolve`.
 - `HelmArguments`: the chart and values arguments of a command line. The text is constant and names environment
   variables (`KESTRA_HELM_CHART`, `KESTRA_HELM_REPO`, `KESTRA_HELM_VERSION`, `KESTRA_HELM_VALUES_<i>`); the values travel in
-  `env()`. A caller adds `env()` to the command's environment and never puts a user value in the command text.
+  `env()`. A caller adds `env()` to the command's environment and never puts a user value in the command text. A value
+  holding a Pebble opening delimiter (`{{`, `{%`, `{#`) is refused, because the task runner renders the environment again.
 - `KubeConfigService`: the kubeconfig a Helm command reads, from a raw kubeconfig or a `connection`.
 
 ### Key Plugin Classes
