@@ -14,10 +14,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @KestraTest
@@ -136,7 +136,7 @@ class HelmArgumentsTest {
 
         var failure = assertThrows(IllegalArgumentException.class, () -> HelmArguments.chart(chart));
 
-        assertThat(failure.getMessage(), allOf(containsString("The chart "), containsString("Pebble delimiter")));
+        assertThat(failure.getMessage(), startsWith("The chart cannot hold a Pebble delimiter"));
     }
 
     @ParameterizedTest
@@ -146,7 +146,7 @@ class HelmArgumentsTest {
 
         var failure = assertThrows(IllegalArgumentException.class, () -> HelmArguments.chart(chart));
 
-        assertThat(failure.getMessage(), allOf(containsString("The chart repository "), containsString("Pebble delimiter")));
+        assertThat(failure.getMessage(), startsWith("The chart repository cannot hold a Pebble delimiter"));
     }
 
     @ParameterizedTest
@@ -156,7 +156,7 @@ class HelmArgumentsTest {
 
         var failure = assertThrows(IllegalArgumentException.class, () -> HelmArguments.chart(chart));
 
-        assertThat(failure.getMessage(), allOf(containsString("The chart version "), containsString("Pebble delimiter")));
+        assertThat(failure.getMessage(), startsWith("The chart version cannot hold a Pebble delimiter"));
     }
 
     @ParameterizedTest
@@ -164,6 +164,6 @@ class HelmArgumentsTest {
     void valuesRefuseAFileHoldingAPebbleDelimiter(String delimited) {
         var failure = assertThrows(IllegalArgumentException.class, () -> HelmArguments.values(List.of("base.yaml", delimited)));
 
-        assertThat(failure.getMessage(), allOf(containsString("The values file at position 1 "), containsString("Pebble delimiter")));
+        assertThat(failure.getMessage(), startsWith("The values file at position 1 cannot hold a Pebble delimiter"));
     }
 }

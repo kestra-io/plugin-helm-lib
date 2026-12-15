@@ -5,6 +5,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import io.kestra.core.utils.PebbleUtil;
+
 /**
  * @param text constant arguments that only name environment variables, so no user value is ever parsed by the shell
  * @param env the variables {@code text} reads, to add to the command's environment
@@ -14,7 +16,6 @@ public record HelmArguments(String text, Map<String, String> env) {
     private static final String REPOSITORY = "KESTRA_HELM_REPO";
     private static final String VERSION = "KESTRA_HELM_VERSION";
     private static final String VALUES = "KESTRA_HELM_VALUES_";
-    private static final List<String> PEBBLE_OPENERS = List.of("{{", "{%", "{#");
 
     public HelmArguments {
         if (env == null) {
@@ -69,7 +70,8 @@ public record HelmArguments(String text, Map<String, String> env) {
 
     // The task runner renders every environment value again, so a delimiter left in a rendered value would be evaluated.
     private static void refusePebble(String role, String value) {
-        if (value != null && PEBBLE_OPENERS.stream().anyMatch(value::contains)) {
+        // Core's check has no comment opener, and a rendered "{#" comment would strip text from the value.
+        if (value != null && (PebbleUtil.containsOpeningBlockDelimiter(value) || value.contains("{#"))) {
             throw new IllegalArgumentException(
                 "%s cannot hold a Pebble delimiter ({{, {%% or {#), because the task runner renders its environment again; remove the delimiter from the text.".formatted(role)
             );
