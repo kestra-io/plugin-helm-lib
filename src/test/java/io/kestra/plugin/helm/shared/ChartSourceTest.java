@@ -117,6 +117,41 @@ class ChartSourceTest {
         assertThat(resolved.ref(), is(name));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  ", "\u00a0"})
+    void shouldTreatAnEmptyOrBlankRepositoryAsNoRepositoryForTheNameRule(String repository) {
+        var thrown = assertThrows(IllegalArgumentException.class, () -> ChartSource.builder()
+            .repository(Property.ofValue(repository)).name(Property.ofValue("/etc/chart")).build().resolve(runContext()));
+
+        assertThat(thrown.getMessage(), containsString("The chart `name` given without a `repository`"));
+    }
+
+    @Test
+    void shouldSendNoRepositoryWhenItIsBlankAndTheNameIsFine() throws Exception {
+        var resolved = ChartSource.builder().repository(Property.ofValue("  ")).name(Property.ofValue("nginx")).build().resolve(runContext());
+
+        assertThat(resolved.ref(), is("nginx"));
+        assertThat(resolved.repository(), is(nullValue()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {" /etc/chart", "\t../chart", "\u00a0../chart", " ../chart"})
+    void shouldReadTheTextTheWayHelmTrimsItBeforeCheckingAPath(String path) {
+        var thrown = assertThrows(IllegalArgumentException.class,
+            () -> ChartSource.builder().path(Property.ofValue(path)).build().resolve(runContext()));
+
+        assertThat(thrown.getMessage(), containsString("The chart `path` must be a path inside the working directory"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {" /etc/chart", "\t../chart", "\u00a0../chart", " ../chart"})
+    void shouldReadTheTextTheWayHelmTrimsItBeforeCheckingAName(String name) {
+        var thrown = assertThrows(IllegalArgumentException.class,
+            () -> ChartSource.builder().name(Property.ofValue(name)).build().resolve(runContext()));
+
+        assertThat(thrown.getMessage(), containsString("The chart `name` given without a `repository`"));
+    }
+
     @Test
     void shouldKeepANameThatLooksLikeAPathWhenARepositoryIsSet() throws Exception {
         var resolved = ChartSource.builder()

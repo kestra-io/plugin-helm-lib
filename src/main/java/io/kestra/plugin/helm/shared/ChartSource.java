@@ -55,7 +55,7 @@ public class ChartSource {
     private Property<String> path;
 
     public ResolvedChart resolve(RunContext runContext) throws Exception {
-        String rRepository = runContext.render(this.repository).as(String.class).orElse(null);
+        String rRepository = runContext.render(this.repository).as(String.class).filter(value -> !trimmedLikeHelm(value).isEmpty()).orElse(null);
         String rName = runContext.render(this.name).as(String.class).orElse(null);
         String rVersion = runContext.render(this.version).as(String.class).orElse(null);
         String rPath = runContext.render(this.path).as(String.class).orElse(null);
@@ -72,7 +72,7 @@ public class ChartSource {
         }
 
         if (rPath != null) {
-            if (!insideWorkingDirectory(rPath)) {
+            if (!insideWorkingDirectory(trimmedLikeHelm(rPath))) {
                 throw new IllegalArgumentException("The chart `path` must be a path inside the working directory, such as `chart`, not absolute and with no `..` leading out of it.");
             }
             return new ResolvedChart(rPath, null, rVersion, rPath);
@@ -84,7 +84,7 @@ public class ChartSource {
 
         if (rRepository == null) {
             // With no repository Helm reads the name as a local path too, so it follows the `path` rule.
-            if (!insideWorkingDirectory(rName)) {
+            if (!insideWorkingDirectory(trimmedLikeHelm(rName))) {
                 throw new IllegalArgumentException("The chart `name` given without a `repository` must not be an absolute path or lead out of the working directory, such as `../chart`.");
             }
             return new ResolvedChart(rName, null, rVersion, rName + (rVersion == null ? "" : ":" + rVersion));
@@ -98,6 +98,26 @@ public class ChartSource {
         }
 
         return new ResolvedChart(rName, rRepository, rVersion, shown);
+    }
+
+    /**
+     * The text without the white space Go's {@code strings.TrimSpace} removes, which Helm applies to a chart before it looks for a
+     * local file: Java's {@code strip} leaves the no-break space and U+0085 that Go removes.
+     */
+    private static String trimmedLikeHelm(String text) {
+        var start = 0;
+        var end = text.length();
+        while (start < end && isGoSpace(text.charAt(start))) {
+            start++;
+        }
+        while (end > start && isGoSpace(text.charAt(end - 1))) {
+            end--;
+        }
+        return text.substring(start, end);
+    }
+
+    private static boolean isGoSpace(char c) {
+        return Character.isWhitespace(c) || c == '\u0085' || c == '\u00a0' || Character.isSpaceChar(c);
     }
 
     /**
