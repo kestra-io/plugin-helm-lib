@@ -54,6 +54,10 @@ Published as a plain `java-library` jar. `plugin-kubernetes-lib` is exposed as `
 - The asset id convention and the Helm command-line handling live in one place instead of two.
 - Gives one place to patch shared behavior instead of two.
 
+## Requirements
+
+- Kestra 1.3.12 or newer at runtime: `HelmArguments` calls core's `PebbleUtil`, first shipped in 1.3.12. The lib is compiled against Kestra 1.3.48.
+
 ## Contributing
 
 - Only code shared by both plugin repos belongs here. Plugin-specific tasks, triggers, and models stay in their own repo.
