@@ -77,6 +77,9 @@ public final class HelmArguments {
                 throw new IllegalArgumentException("The values file at position %s must not be blank.".formatted(i));
             }
             refusePebble("The values file at position %s".formatted(i), file);
+            if (!ChartSource.insideWorkingDirectory(file)) {
+                throw new IllegalArgumentException("The values file at position %s must be a path inside the working directory, not absolute and with no `..` leading out of it.".formatted(i));
+            }
             text.append(" --values=\"$%s%s\"".formatted(VALUES, i));
             env.put(VALUES + i, file);
         }

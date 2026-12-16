@@ -1,5 +1,6 @@
 package io.kestra.plugin.helm.shared;
 
+import java.nio.file.Path;
 import java.util.stream.Stream;
 
 import io.kestra.core.models.annotations.PluginProperty;
@@ -71,6 +72,9 @@ public class ChartSource {
         }
 
         if (rPath != null) {
+            if (!insideWorkingDirectory(rPath)) {
+                throw new IllegalArgumentException("The chart `path` must be a path inside the working directory, such as `chart`, not absolute and with no `..` leading out of it.");
+            }
             return new ResolvedChart(rPath, null, rVersion, rPath);
         }
 
@@ -92,6 +96,20 @@ public class ChartSource {
         return new ResolvedChart(rName, rRepository, rVersion, shown);
     }
 
+    /**
+     * Whether a path stays inside the working directory once normalized: not absolute and not starting with {@code ..}.
+     * Reads the text only, so it follows no symbolic link and needs no file to exist.
+     */
+    static boolean insideWorkingDirectory(String path) {
+        var normalized = Path.of(path).normalize();
+        return !normalized.isAbsolute() && !normalized.startsWith("..");
+    }
+
     public record ResolvedChart(String ref, String repository, String version, String reference) {
+        // `ref` and `repository` can hold a URL's user-info, so the generated toString would print a password.
+        @Override
+        public String toString() {
+            return "ResolvedChart[reference=%s, repository=%s]".formatted(reference, repository != null);
+        }
     }
 }

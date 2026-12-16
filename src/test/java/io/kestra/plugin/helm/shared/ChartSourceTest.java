@@ -7,9 +7,12 @@ import io.kestra.core.runners.RunContextFactory;
 
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -63,6 +66,37 @@ class ChartSourceTest {
         assertThat(oci.ref(), is("oci://ci:s3cr3t@registry.example.com/charts/app"));
 
         assertThat(resolveRepository("https://ci:p@ss@charts.example.com").reference(), is("https://charts.example.com/app:1.0.0"));
+    }
+
+    @Test
+    void shouldNotPrintTheRepositoryOrTheRefWhenTheResolvedChartIsPrinted() throws Exception {
+        var https = resolveRepository("https://ci:s3cr3t@charts.example.com").toString();
+        var oci = resolveRepository("oci://ci:s3cr3t@registry.example.com/charts").toString();
+
+        assertThat(https, containsString("https://charts.example.com/app:1.0.0"));
+        assertThat(https, not(containsString("s3cr3t")));
+        assertThat(oci, containsString("oci://registry.example.com/charts/app:1.0.0"));
+        assertThat(oci, not(containsString("s3cr3t")));
+        assertThat(oci, not(containsString("ci:s")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"chart", "./charts/app.tgz", "a/../chart"})
+    void shouldKeepALocalPathInsideTheWorkingDirectoryAsGiven(String path) throws Exception {
+        var resolved = ChartSource.builder().path(Property.ofValue(path)).build().resolve(runContext());
+
+        assertThat(resolved.ref(), is(path));
+        assertThat(resolved.reference(), is(path));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/charts/app", "../chart", "a/../../chart", ".."})
+    void shouldRefuseALocalPathThatIsAbsoluteOrLeadsOutOfTheWorkingDirectory(String path) {
+        var thrown = assertThrows(IllegalArgumentException.class,
+            () -> ChartSource.builder().path(Property.ofValue(path)).build().resolve(runContext()));
+
+        assertThat(thrown.getMessage(),
+            is("The chart `path` must be a path inside the working directory, such as `chart`, not absolute and with no `..` leading out of it."));
     }
 
     @Test

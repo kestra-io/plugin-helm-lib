@@ -161,6 +161,22 @@ class HelmArgumentsTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"/etc/app.yaml", "../prod.yaml", "a/../../prod.yaml", ".."})
+    void valuesRefuseAFileThatIsAbsoluteOrLeadsOutOfTheWorkingDirectory(String file) {
+        var thrown = assertThrows(IllegalArgumentException.class, () -> HelmArguments.values(List.of("base.yaml", file)));
+
+        assertThat(thrown.getMessage(), is("The values file at position 1 must be a path inside the working directory, not absolute and with no `..` leading out of it."));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a/../base.yaml", "./base.yaml"})
+    void valuesPassAFileInsideTheWorkingDirectoryAsGiven(String file) {
+        var arguments = HelmArguments.values(List.of(file));
+
+        assertThat(arguments.env(), is(Map.of("KESTRA_HELM_VALUES_0", file)));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"{{ 'x' }}", "{% if true %}x{% endif %}", "{# note #}"})
     void chartRefusesAReferenceHoldingAPebbleDelimiter(String delimited) {
         var chart = new ChartSource.ResolvedChart("./charts/%s".formatted(delimited), null, null, "shop");
