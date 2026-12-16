@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import io.kestra.core.serializers.JacksonMapper;
@@ -74,7 +75,11 @@ public final class ManifestService {
                 collect((JsonNode) nodes.nextValue(), releaseNamespace, clusterScoped, documents);
             }
         } catch (Exception e) {
-            throw new IllegalStateException("Unable to parse the rendered Helm manifest; check that the chart renders valid YAML with `helm template`: %s".formatted(e.getMessage()), e);
+            var at = e instanceof JsonProcessingException parseFailure && parseFailure.getLocation() != null
+                ? " at line %d, column %d".formatted(parseFailure.getLocation().getLineNr(), parseFailure.getLocation().getColumnNr())
+                : "";
+            // No cause and no parser message: both quote the offending line, which can be a Secret value.
+            throw new IllegalStateException("The rendered Helm manifest is not valid YAML%s; check that the chart renders valid YAML with `helm template`.".formatted(at));
         }
         return List.copyOf(documents);
     }

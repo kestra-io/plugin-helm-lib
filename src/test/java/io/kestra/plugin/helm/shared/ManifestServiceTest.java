@@ -15,9 +15,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
-import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -171,8 +173,18 @@ class ManifestServiceTest {
     void parseFailsOnYamlThatDoesNotParse() {
         var failure = assertThrows(IllegalStateException.class, () -> ManifestService.parse("kind: [unclosed", "web", Set.of()));
 
-        assertThat(failure.getMessage(), startsWith("Unable to parse the rendered Helm manifest; check that the chart renders valid YAML with `helm template`: "));
-        assertThat(failure.getCause(), instanceOf(IOException.class));
+        assertThat(failure.getMessage(), startsWith("The rendered Helm manifest is not valid YAML"));
+        assertThat(failure.getCause(), is(nullValue()));
+    }
+
+    @Test
+    void parseFailureDoesNotCarryTheManifestText() {
+        var manifest = "kind: Secret\nstringData:\n  password: SUPERSECRET: [\n";
+
+        var failure = assertThrows(IllegalStateException.class, () -> ManifestService.parse(manifest, "web", Set.of()));
+
+        assertThat(failure.getMessage(), not(containsString("SUPERSECRET")));
+        assertThat(failure.getCause(), is(nullValue()));
     }
 
     @Test

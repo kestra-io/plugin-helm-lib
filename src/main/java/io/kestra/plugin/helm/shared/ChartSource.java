@@ -26,6 +26,7 @@ import lombok.extern.jackson.Jacksonized;
     description = "Either `repository` + `name` or `path` must be set, but not both. An OCI registry is a `repository` starting with `oci://`. To deploy a chart held in Git, clone it with `io.kestra.plugin.git.Clone` inside a `WorkingDirectory` and point `path` at the checkout."
 )
 public class ChartSource {
+    @ToString.Exclude
     @Schema(
         title = "Helm repository URL or OCI registry",
         description = "A Helm repository (`https://charts.bitnami.com/bitnami`) or an OCI registry (`oci://registry.example.com/charts`). Requires `name`."
@@ -55,10 +56,10 @@ public class ChartSource {
     private Property<String> path;
 
     public ResolvedChart resolve(RunContext runContext) throws Exception {
-        String rRepository = runContext.render(this.repository).as(String.class).filter(value -> !trimmedLikeHelm(value).isEmpty()).orElse(null);
-        String rName = runContext.render(this.name).as(String.class).orElse(null);
-        String rVersion = runContext.render(this.version).as(String.class).orElse(null);
-        String rPath = runContext.render(this.path).as(String.class).orElse(null);
+        var rRepository = runContext.render(this.repository).as(String.class).filter(value -> !trimmedLikeHelm(value).isEmpty()).orElse(null);
+        var rName = runContext.render(this.name).as(String.class).orElse(null);
+        var rVersion = runContext.render(this.version).as(String.class).orElse(null);
+        var rPath = runContext.render(this.path).as(String.class).orElse(null);
 
         long set = Stream.of(rRepository != null || rName != null, rPath != null)
             .filter(Boolean::booleanValue)

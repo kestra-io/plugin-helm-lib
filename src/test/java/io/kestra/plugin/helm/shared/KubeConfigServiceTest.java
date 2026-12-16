@@ -19,6 +19,7 @@ import static org.hamcrest.Matchers.hasEntry;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -311,5 +312,15 @@ class KubeConfigServiceTest {
             () -> KubeConfigService.requireInlineCredentials(kubeconfig("certificate-authority: /etc/ca.crt", "token: a-token"))
         );
         assertThat(e.getMessage(), containsString("clusters[c].cluster.certificate-authority"));
+    }
+
+    @Test
+    void requireInlineCredentialsDoesNotCarryTheKubeconfigText() {
+        var kubeconfig = "apiVersion: v1\nusers:\n- name: u\n  user:\n    token: SUPERSECRETTOKEN: [\n";
+
+        var thrown = assertThrows(IllegalArgumentException.class, () -> KubeConfigService.requireInlineCredentials(kubeconfig));
+
+        assertThat(thrown.getMessage(), is("The kubeconfig is not valid YAML; check its structure and indentation."));
+        assertThat(thrown.getCause(), is(nullValue()));
     }
 }

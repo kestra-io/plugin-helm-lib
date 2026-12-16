@@ -69,6 +69,13 @@ class ChartSourceTest {
     }
 
     @Test
+    void shouldNotPrintTheRepositoryWhenTheChartSourceIsPrinted() {
+        var chart = ChartSource.builder().repository(Property.ofValue("https://ci:s3cr3t@charts.example.com")).name(Property.ofValue("app")).build();
+
+        assertThat(chart.toString(), not(containsString("s3cr3t")));
+    }
+
+    @Test
     void shouldNotPrintTheRepositoryOrTheRefWhenTheResolvedChartIsPrinted() throws Exception {
         var https = resolveRepository("https://ci:s3cr3t@charts.example.com").toString();
         var oci = resolveRepository("oci://ci:s3cr3t@registry.example.com/charts").toString();
@@ -135,7 +142,7 @@ class ChartSourceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {" /etc/chart", "\t../chart", "\u00a0../chart", " ../chart"})
+    @ValueSource(strings = {" /etc/chart", "\t../chart", "\u00a0../chart", " ../chart", "\u0085../chart", "a/../.. ", "a/../..\u0085"})
     void shouldReadTheTextTheWayHelmTrimsItBeforeCheckingAPath(String path) {
         var thrown = assertThrows(IllegalArgumentException.class,
             () -> ChartSource.builder().path(Property.ofValue(path)).build().resolve(runContext()));
@@ -144,7 +151,7 @@ class ChartSourceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {" /etc/chart", "\t../chart", "\u00a0../chart", " ../chart"})
+    @ValueSource(strings = {" /etc/chart", "\t../chart", "\u00a0../chart", " ../chart", "\u0085../chart", "a/../.. ", "a/../..\u0085"})
     void shouldReadTheTextTheWayHelmTrimsItBeforeCheckingAName(String name) {
         var thrown = assertThrows(IllegalArgumentException.class,
             () -> ChartSource.builder().name(Property.ofValue(name)).build().resolve(runContext()));

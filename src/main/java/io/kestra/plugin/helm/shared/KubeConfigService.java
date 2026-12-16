@@ -72,11 +72,20 @@ public final class KubeConfigService {
         return new ClusterAccess(rKubeconfig, connectionConfig, rCluster);
     }
 
+    // The parser's message and cause quote the offending line, which can be a token; masking only hides a whole value.
+    private static io.fabric8.kubernetes.api.model.Config parse(String kubeconfig) {
+        try {
+            return KubeConfigUtils.parseConfigFromString(kubeconfig);
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("The kubeconfig is not valid YAML; check its structure and indentation.");
+        }
+    }
+
     // Loading a kubeconfig in the JVM runs `exec` and `auth-provider` plugins and reads local files
     // on the worker, which the Helm container would otherwise have isolated.
     public static void requireInlineCredentials(String kubeconfig) {
-        io.fabric8.kubernetes.api.model.Config parsed = KubeConfigUtils.parseConfigFromString(kubeconfig);
-        List<String> rejected = new ArrayList<>();
+        var parsed = parse(kubeconfig);
+        var rejected = new ArrayList<String>();
 
         for (NamedAuthInfo named : listOrEmpty(parsed.getUsers())) {
             AuthInfo user = named.getUser();
