@@ -52,6 +52,35 @@ class ChartSourceTest {
     }
 
     @Test
+    void shouldLeaveTheUserInfoOutOfTheReferenceAndKeepItWhereHelmNeedsIt() throws Exception {
+        var https = resolveRepository("https://ci:s3cr3t@charts.example.com");
+        assertThat(https.reference(), is("https://charts.example.com/app:1.0.0"));
+        assertThat(https.ref(), is("app"));
+        assertThat(https.repository(), is("https://ci:s3cr3t@charts.example.com"));
+
+        var oci = resolveRepository("oci://ci:s3cr3t@registry.example.com/charts");
+        assertThat(oci.reference(), is("oci://registry.example.com/charts/app:1.0.0"));
+        assertThat(oci.ref(), is("oci://ci:s3cr3t@registry.example.com/charts/app"));
+
+        assertThat(resolveRepository("https://ci:p@ss@charts.example.com").reference(), is("https://charts.example.com/app:1.0.0"));
+    }
+
+    @Test
+    void shouldKeepAnAtSignThatIsNotUserInfo() throws Exception {
+        assertThat(resolveRepository("https://charts.example.com?team=a@b").reference(), is("https://charts.example.com?team=a@b/app:1.0.0"));
+        assertThat(resolveRepository("ci:s3cr3t@charts.example.com").reference(), is("ci:s3cr3t@charts.example.com/app:1.0.0"));
+    }
+
+    private ChartSource.ResolvedChart resolveRepository(String repository) throws Exception {
+        return ChartSource.builder()
+            .repository(Property.ofValue(repository))
+            .name(Property.ofValue("app"))
+            .version(Property.ofValue("1.0.0"))
+            .build()
+            .resolve(runContext());
+    }
+
+    @Test
     void shouldFoldRepositoryAndNameIntoASingleOciReference() throws Exception {
         // OCI has no --repo flag: the ref is the full registry path.
         ChartSource.ResolvedChart resolved = ChartSource.builder()

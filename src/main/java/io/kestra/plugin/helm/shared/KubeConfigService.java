@@ -184,10 +184,28 @@ public final class KubeConfigService {
             return null;
         }
 
-        return masterUrl
+        return withoutUserInfo(masterUrl)
             .replaceFirst("^[a-zA-Z0-9+.-]+://", "")
             .replaceFirst("/.*$", "")
             .replaceFirst(":\\d+$", "");
+    }
+
+    /**
+     * The URL without the {@code user:password@} of its authority, which RFC 3986 section 3.2 reads from {@code ://} to the
+     * first {@code /}, {@code ?} or {@code #}, the user-info ending at its last {@code @}; a text with no {@code ://} is returned as given.
+     */
+    static String withoutUserInfo(String url) {
+        var schemeEnd = url.indexOf("://");
+        if (schemeEnd < 0) {
+            return url;
+        }
+        var start = schemeEnd + 3;
+        var end = start;
+        while (end < url.length() && "/?#".indexOf(url.charAt(end)) < 0) {
+            end++;
+        }
+        var at = url.lastIndexOf('@', end - 1);
+        return at < start ? url : "%s%s".formatted(url.substring(0, start), url.substring(at + 1));
     }
 
     private static String normalize(String data, String field) {

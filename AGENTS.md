@@ -47,7 +47,7 @@ Source under `io.kestra.plugin.helm.shared`:
 ```
 src/main/java/io/kestra/plugin/helm/shared/   the six classes above
 src/test/java/io/kestra/plugin/helm/shared/   `<Class>Test` per class (KubeConfigServiceResolveTest for `resolve`; GroupKind through ManifestServiceTest), plus LibraryJarTest
-src/test/resources/api-resources-cluster-scoped.txt   `kubectl api-resources --namespaced=false --no-headers` on k3s
+src/test/resources/api-resources-cluster-scoped.txt   `kubectl api-resources --namespaced=false --no-headers` on kind (Kubernetes v1.35.0)
 ```
 
 ### Important Commands
@@ -63,7 +63,7 @@ src/test/resources/api-resources-cluster-scoped.txt   `kubectl api-resources --n
   `compileOnly`, so compiling against the minimum guarantees the lib never calls a core API an older server lacks. Do not
   bump it past a consumer's pin. Java 21 in every workflow.
 - A consumer depends on a released version, never a `-SNAPSHOT`.
-- The cluster-scoped list is checked against `kubectl api-resources` recorded on k3s (`src/test/resources/api-resources-cluster-scoped.txt`);
+- The cluster-scoped list is checked against `kubectl api-resources` recorded on kind, Kubernetes v1.35.0 (`src/test/resources/api-resources-cluster-scoped.txt`);
   to add a kind, record the table again, do not edit the list alone.
 
 ## References

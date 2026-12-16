@@ -30,9 +30,11 @@ public final class ManifestService {
         new GroupKind("networking.k8s.io", "ServiceCIDR"),
         new GroupKind("node.k8s.io", "RuntimeClass"),
         new GroupKind("rbac.authorization.k8s.io", "ClusterRole"), new GroupKind("rbac.authorization.k8s.io", "ClusterRoleBinding"),
+        new GroupKind("resource.k8s.io", "DeviceClass"), new GroupKind("resource.k8s.io", "ResourceSlice"),
         new GroupKind("scheduling.k8s.io", "PriorityClass"),
         new GroupKind("storage.k8s.io", "CSIDriver"), new GroupKind("storage.k8s.io", "CSINode"),
-        new GroupKind("storage.k8s.io", "StorageClass"), new GroupKind("storage.k8s.io", "VolumeAttachment")
+        new GroupKind("storage.k8s.io", "StorageClass"), new GroupKind("storage.k8s.io", "VolumeAttachment"),
+        new GroupKind("storage.k8s.io", "VolumeAttributesClass")
     );
 
     private ManifestService() {
@@ -51,8 +53,8 @@ public final class ManifestService {
 
     /**
      * The objects of {@link #parse}, in the same order, with their annotations. A document that is empty, has no kind or
-     * name, or that {@link KubernetesObject} refuses is skipped; a {@code List} gives its items, nested ones included,
-     * as Helm installs them.
+     * name, or that {@link KubernetesObject} refuses is skipped; a document whose {@code items} is a sequence ({@code List}, {@code ConfigMapList}, any kind) gives its items,
+     * nested ones included, and no object of its own, as Helm installs them.
      *
      * @throws IllegalArgumentException when the release namespace names none, or the cluster-scoped kinds are null
      * @throws IllegalStateException when the manifest is not YAML
@@ -98,11 +100,12 @@ public final class ManifestService {
     }
 
     private static void collect(JsonNode node, String releaseNamespace, Set<GroupKind> clusterScoped, List<Document> documents) {
+        var items = node.path("items");
+        if (items.isArray()) {
+            items.forEach(item -> collect(item, releaseNamespace, clusterScoped, documents));
+            return;
+        }
         if ("List".equals(node.path("kind").asText(null))) {
-            var items = node.path("items");
-            if (items.isArray()) {
-                items.forEach(item -> collect(item, releaseNamespace, clusterScoped, documents));
-            }
             return;
         }
         toDocument(node, releaseNamespace, clusterScoped).ifPresent(documents::add);

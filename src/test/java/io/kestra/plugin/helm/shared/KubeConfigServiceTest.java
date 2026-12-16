@@ -207,6 +207,17 @@ class KubeConfigServiceTest {
     }
 
     @Test
+    void shouldLeaveTheUserInfoOutOfTheClusterName() {
+        assertThat(clusterName("https://ci:s3cr3t@kube.example.com:6443/base"), is("kube.example.com"));
+        assertThat(clusterName("https://ci:p@ss@kube.example.com:6443"), is("kube.example.com"));
+        assertThat(clusterName("https://[::1]:6443"), is("[::1]"));
+    }
+
+    private static String clusterName(String masterUrl) {
+        return KubeConfigService.clusterName(new ConfigBuilder(Config.empty()).withMasterUrl(masterUrl).build());
+    }
+
+    @Test
     void shouldCarryClientCertificateAndKeyDataAndAProviderToken() {
         var config = new ConfigBuilder(Config.empty())
             .withMasterUrl("https://cluster.example.com:6443")

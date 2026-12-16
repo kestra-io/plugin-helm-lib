@@ -89,6 +89,20 @@ class ManifestServiceTest {
                 kind: Secret
                 metadata:
                   name: token
+        ---
+        apiVersion: v1
+        kind: ConfigMapList
+        items:
+          - apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: flags
+        ---
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: odd
+        items: []
         """;
 
     private static final List<KubernetesObject> OBJECTS = List.of(
@@ -98,7 +112,8 @@ class ManifestServiceTest {
         new KubernetesObject("v1", "Service", "other", "api"),
         new KubernetesObject("v1", "ConfigMap", "other", "settings"),
         new KubernetesObject("rbac.authorization.k8s.io/v1", "ClusterRole", null, "viewer"),
-        new KubernetesObject("v1", "Secret", "web", "token")
+        new KubernetesObject("v1", "Secret", "web", "token"),
+        new KubernetesObject("v1", "ConfigMap", "web", "flags")
     );
 
     @Test
@@ -219,6 +234,51 @@ class ManifestServiceTest {
     }
 
     @Test
+    void anyDocumentWhoseItemsIsAnArrayGivesItsItemsAndNoObjectOfItsOwn() {
+        var manifest = """
+            apiVersion: v1
+            kind: ConfigMapList
+            items:
+              - apiVersion: v1
+                kind: ConfigMap
+                metadata:
+                  name: a
+              - apiVersion: v1
+                kind: ConfigMapList
+                items:
+                  - apiVersion: v1
+                    kind: ConfigMap
+                    metadata:
+                      name: b
+            ---
+            apiVersion: example.com/v1
+            kind: Widget
+            metadata:
+              name: w
+            items:
+              - apiVersion: v1
+                kind: ConfigMap
+                metadata:
+                  name: c
+            ---
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: scalar-items
+            items: text
+            """;
+
+        var objects = ManifestService.parse(manifest, "web", Set.of());
+
+        assertThat(objects, is(List.of(
+            new KubernetesObject("v1", "ConfigMap", "web", "a"),
+            new KubernetesObject("v1", "ConfigMap", "web", "b"),
+            new KubernetesObject("v1", "ConfigMap", "web", "c"),
+            new KubernetesObject("v1", "ConfigMap", "web", "scalar-items")
+        )));
+    }
+
+    @Test
     void aListWithoutAnItemsArrayGivesNothing() {
         var manifest = """
             apiVersion: v1
@@ -273,7 +333,7 @@ class ManifestServiceTest {
 
         assertThat(documents.stream().map(ManifestService.Document::object).toList(), is(OBJECTS));
         assertThat(documents.getFirst().annotations(), is(Map.of("helm.sh/hook", "post-install", "team", "web", "replicas", "3")));
-        assertThat(documents.stream().skip(1).map(ManifestService.Document::annotations).toList(), is(Collections.nCopies(6, Map.<String, String>of())));
+        assertThat(documents.stream().skip(1).map(ManifestService.Document::annotations).toList(), is(Collections.nCopies(7, Map.<String, String>of())));
     }
 
     @Test
@@ -330,16 +390,18 @@ class ManifestServiceTest {
             new GroupKind("certificates.k8s.io", "CertificateSigningRequest"),
             new GroupKind("flowcontrol.apiserver.k8s.io", "FlowSchema"),
             new GroupKind("flowcontrol.apiserver.k8s.io", "PriorityLevelConfiguration"),
-            new GroupKind("k3s.cattle.io", "ETCDSnapshotFile"),
             new GroupKind("networking.k8s.io", "IngressClass"), new GroupKind("networking.k8s.io", "IPAddress"),
             new GroupKind("networking.k8s.io", "ServiceCIDR"),
             new GroupKind("node.k8s.io", "RuntimeClass"),
             new GroupKind("rbac.authorization.k8s.io", "ClusterRoleBinding"), new GroupKind("rbac.authorization.k8s.io", "ClusterRole"),
+            new GroupKind("resource.k8s.io", "DeviceClass"), new GroupKind("resource.k8s.io", "ResourceSlice"),
             new GroupKind("scheduling.k8s.io", "PriorityClass"),
             new GroupKind("storage.k8s.io", "CSIDriver"), new GroupKind("storage.k8s.io", "CSINode"),
-            new GroupKind("storage.k8s.io", "StorageClass"), new GroupKind("storage.k8s.io", "VolumeAttachment")
+            new GroupKind("storage.k8s.io", "StorageClass"), new GroupKind("storage.k8s.io", "VolumeAttachment"),
+            new GroupKind("storage.k8s.io", "VolumeAttributesClass")
         );
 
+        assertThat(expected.size(), is(32));
         assertThat(ManifestService.clusterScoped(apiResources()), is(expected));
         assertThat(ManifestService.clusterScoped("  \n"), is(empty()));
         assertThat(ManifestService.clusterScoped(null), is(empty()));
@@ -349,15 +411,15 @@ class ManifestServiceTest {
 
     @Test
     void wellKnownMatchesApiResources() throws IOException {
-        // Kinds a chart never stores: the five review kinds (create-only requests) and the two with no `create` verb in `-o wide`.
-        var neverCreated = Set.of("ComponentStatus", "ETCDSnapshotFile", "SelfSubjectReview", "TokenReview",
+        // Kinds a chart never stores: the five review kinds (create-only requests) and the one with no `create` verb in `-o wide`.
+        var neverCreated = Set.of("ComponentStatus", "SelfSubjectReview", "TokenReview",
             "SelfSubjectAccessReview", "SelfSubjectRulesReview", "SubjectAccessReview");
 
         var fromCluster = ManifestService.clusterScoped(apiResources()).stream()
             .filter(groupKind -> !neverCreated.contains(groupKind.kind()))
             .collect(Collectors.toSet());
 
-        assertThat(ManifestService.WELL_KNOWN_CLUSTER_SCOPED.size(), is(23));
+        assertThat(ManifestService.WELL_KNOWN_CLUSTER_SCOPED.size(), is(26));
         assertThat(ManifestService.WELL_KNOWN_CLUSTER_SCOPED, containsInAnyOrder(fromCluster.toArray()));
     }
 

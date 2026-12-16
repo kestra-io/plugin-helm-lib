@@ -41,6 +41,15 @@ class KubeConfigServiceResolveTest {
     }
 
     @Test
+    void aConnectionWithUserInfoGivesTheHostAloneAsClusterName() throws Exception {
+        var connection = Connection.builder().masterUrl(Property.ofValue("https://ci:s3cr3t@kube.example.com:6443/base")).build();
+
+        var access = KubeConfigService.resolve(runContextFactory.of(), connection, null, null, null);
+
+        assertThat(access.cluster(), is("kube.example.com"));
+    }
+
+    @Test
     void theClusterPropertyWinsOverTheHostOfTheConnection() throws Exception {
         var access = KubeConfigService.resolve(runContextFactory.of(), connection(), null, null, Property.ofValue("prod"));
 

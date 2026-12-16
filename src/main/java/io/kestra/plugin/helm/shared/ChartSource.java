@@ -82,17 +82,14 @@ public class ChartSource {
             return new ResolvedChart(rName, null, rVersion, rName + (rVersion == null ? "" : ":" + rVersion));
         }
 
+        // `reference` is shown in outputs and logs, so it never holds the repository's user-info; `ref` and `repository` go to Helm as given.
+        String shown = KubeConfigService.withoutUserInfo(rRepository).replaceAll("/$", "") + "/" + rName + (rVersion == null ? "" : ":" + rVersion);
+
         if (rRepository.startsWith("oci://")) {
-            String ref = rRepository.replaceAll("/$", "") + "/" + rName;
-            return new ResolvedChart(ref, null, rVersion, ref + (rVersion == null ? "" : ":" + rVersion));
+            return new ResolvedChart(rRepository.replaceAll("/$", "") + "/" + rName, null, rVersion, shown);
         }
 
-        return new ResolvedChart(
-            rName,
-            rRepository,
-            rVersion,
-            rRepository.replaceAll("/$", "") + "/" + rName + (rVersion == null ? "" : ":" + rVersion)
-        );
+        return new ResolvedChart(rName, rRepository, rVersion, shown);
     }
 
     public record ResolvedChart(String ref, String repository, String version, String reference) {
