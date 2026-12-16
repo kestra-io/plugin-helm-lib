@@ -1,5 +1,6 @@
 package io.kestra.plugin.helm.shared;
 
+import java.util.Locale;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -194,5 +195,20 @@ class KubernetesObjectTest {
         assertThatThrownBy(() -> KubernetesObject.parse(null))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("'null'");
+    }
+
+    @Test
+    void shouldWriteAsciiDigitsWhateverTheDefaultLocaleIs() {
+        var previous = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("fa-IR"));
+
+            var object = new KubernetesObject("apps/v1", "Deployment", "web", "api");
+
+            assertThat(object.address()).isEqualTo("4.apps:10.Deployment:3.web:3.api");
+            assertThat(KubernetesObject.parse(object.address())).isEqualTo(object.key());
+        } finally {
+            Locale.setDefault(previous);
+        }
     }
 }

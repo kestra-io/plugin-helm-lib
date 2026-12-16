@@ -3,7 +3,9 @@ package io.kestra.plugin.helm.shared;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
@@ -126,6 +128,21 @@ class HelmArgumentsTest {
             "KESTRA_HELM_VALUES_2", ".kestra-values.yaml"
         )));
         assertThat(arguments.text(), not(containsString("prod")));
+    }
+
+    @Test
+    void valuesNameTheirVariablesWithAsciiDigitsWhateverTheDefaultLocaleIs() {
+        var previous = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("fa-IR"));
+
+            var arguments = HelmArguments.values(List.of("base.yaml", "prod.yaml"));
+
+            assertThat(arguments.text(), is(" --values=\"$KESTRA_HELM_VALUES_0\" --values=\"$KESTRA_HELM_VALUES_1\""));
+            assertThat(arguments.env().keySet(), is(Set.of("KESTRA_HELM_VALUES_0", "KESTRA_HELM_VALUES_1")));
+        } finally {
+            Locale.setDefault(previous);
+        }
     }
 
     @Test

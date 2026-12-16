@@ -74,10 +74,10 @@ public final class HelmArguments {
         for (var i = 0; i < files.size(); i++) {
             var file = files.get(i);
             if (file == null || file.isBlank()) {
-                throw new IllegalArgumentException("The values file at position %d must not be blank.".formatted(i));
+                throw new IllegalArgumentException("The values file at position %s must not be blank.".formatted(i));
             }
-            refusePebble("The values file at position %d".formatted(i), file);
-            text.append(" --values=\"$%s%d\"".formatted(VALUES, i));
+            refusePebble("The values file at position %s".formatted(i), file);
+            text.append(" --values=\"$%s%s\"".formatted(VALUES, i));
             env.put(VALUES + i, file);
         }
         return new HelmArguments(text.toString(), env);

@@ -44,7 +44,8 @@ public final class KubeConfigService {
         if (access.kubeconfig() != null || access.connectionConfig() == null) {
             return access.kubeconfig();
         }
-        return JacksonMapper.ofYaml().writeValueAsString(toKubeConfig(access.connectionConfig(), namespace));
+        // JSON, which Helm reads as YAML: every string stays quoted, so a namespace or password such as `2024` is not read as a number.
+        return JacksonMapper.ofJson().writeValueAsString(toKubeConfig(access.connectionConfig(), namespace));
     }
 
     public static ClusterAccess resolve(

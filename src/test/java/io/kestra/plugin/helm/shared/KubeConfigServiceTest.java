@@ -52,10 +52,25 @@ class KubeConfigServiceTest {
         assertThat(KubeConfigService.kubeconfig(new KubeConfigService.ClusterAccess(raw, null, null), "web"), is(raw));
         assertThat(
             KubeConfigService.kubeconfig(new KubeConfigService.ClusterAccess(null, config, "10.0.0.1"), "web"),
-            is(JacksonMapper.ofYaml().writeValueAsString(KubeConfigService.toKubeConfig(config, "web")))
+            is(JacksonMapper.ofJson().writeValueAsString(KubeConfigService.toKubeConfig(config, "web")))
         );
         assertThat(KubeConfigService.kubeconfig(new KubeConfigService.ClusterAccess(null, null, null), "web"), is((String) null));
         assertThat(KubeConfigService.kubeconfig(new KubeConfigService.ClusterAccess(raw, config, "10.0.0.1"), "web"), is(raw));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldKeepNumberLookingValuesAsStringsWhenTheKubeconfigIsWritten() throws Exception {
+        var config = new ConfigBuilder(Config.empty()).withMasterUrl("https://10.0.0.1:6443").withUsername("1e3").withPassword("123456").build();
+
+        var written = KubeConfigService.kubeconfig(new KubeConfigService.ClusterAccess(null, config, "10.0.0.1"), "2024");
+        var read = JacksonMapper.ofYaml().readValue(written, Map.class);
+
+        var user = (Map<String, Object>) ((Map<String, Object>) ((List<Object>) read.get("users")).getFirst()).get("user");
+        var context = (Map<String, Object>) ((Map<String, Object>) ((List<Object>) read.get("contexts")).getFirst()).get("context");
+        assertThat(context.get("namespace"), is("2024"));
+        assertThat(user.get("password"), is("123456"));
+        assertThat(user.get("username"), is("1e3"));
     }
 
     @Test

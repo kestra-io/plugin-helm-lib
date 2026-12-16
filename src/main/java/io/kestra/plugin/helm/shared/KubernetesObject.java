@@ -143,7 +143,7 @@ public record KubernetesObject(String apiVersion, String kind, String namespace,
     }
 
     private static String lengthPrefixed(String value) {
-        return "%d.%s".formatted(value.length(), value);
+        return "%s.%s".formatted(value.length(), value);
     }
 
     private static String displayName(String kind, String namespace, String name) {
