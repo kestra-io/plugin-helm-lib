@@ -83,6 +83,10 @@ public class ChartSource {
         }
 
         if (rRepository == null) {
+            // With no repository Helm reads the name as a local path too, so it follows the `path` rule.
+            if (!insideWorkingDirectory(rName)) {
+                throw new IllegalArgumentException("The chart `name` given without a `repository` must not be an absolute path or lead out of the working directory, such as `../chart`.");
+            }
             return new ResolvedChart(rName, null, rVersion, rName + (rVersion == null ? "" : ":" + rVersion));
         }
 

@@ -99,6 +99,35 @@ class ChartSourceTest {
             is("The chart `path` must be a path inside the working directory, such as `chart`, not absolute and with no `..` leading out of it."));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/abs/chart", "../../etc/chart", ".."})
+    void shouldRefuseANameWithoutARepositoryThatIsAbsoluteOrLeadsOutOfTheWorkingDirectory(String name) {
+        var thrown = assertThrows(IllegalArgumentException.class,
+            () -> ChartSource.builder().name(Property.ofValue(name)).build().resolve(runContext()));
+
+        assertThat(thrown.getMessage(),
+            is("The chart `name` given without a `repository` must not be an absolute path or lead out of the working directory, such as `../chart`."));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"nginx", "stable/nginx", "./local"})
+    void shouldKeepANameWithoutARepositoryAsGivenWhenItStaysInsideTheWorkingDirectory(String name) throws Exception {
+        var resolved = ChartSource.builder().name(Property.ofValue(name)).build().resolve(runContext());
+
+        assertThat(resolved.ref(), is(name));
+    }
+
+    @Test
+    void shouldKeepANameThatLooksLikeAPathWhenARepositoryIsSet() throws Exception {
+        var resolved = ChartSource.builder()
+            .repository(Property.ofValue("https://charts.example.com"))
+            .name(Property.ofValue("../chart"))
+            .build()
+            .resolve(runContext());
+
+        assertThat(resolved.ref(), is("../chart"));
+    }
+
     @Test
     void shouldKeepAnAtSignThatIsNotUserInfo() throws Exception {
         assertThat(resolveRepository("https://charts.example.com?team=a@b").reference(), is("https://charts.example.com?team=a@b/app:1.0.0"));
