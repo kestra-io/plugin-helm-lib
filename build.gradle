@@ -51,7 +51,7 @@ dependencies {
     compileOnly 'org.slf4j:slf4j-api'
 
     // Kubernetes connection model and fabric8 client, exposed as api so consumers inherit them transitively.
-    api "io.kestra.plugin:plugin-kubernetes-lib:1.3.1"
+    api "io.kestra.plugin:plugin-kubernetes-lib:1.3.3"
 }
 
 /**********************************************************************************************************************\
